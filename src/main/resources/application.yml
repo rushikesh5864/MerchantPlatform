@@ -1,0 +1,104 @@
+# Merchant Platform MVP — runtime configuration.
+# Secrets and environment-specific values come from environment variables only (see .env.example).
+
+spring:
+  application:
+    name: merchant-platform
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/merchant_platform}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      pool-name: merchant-platform-pool
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: 10000
+      # Session setting only (the dump defines everything in schema "app"); it changes no database object.
+      connection-init-sql: SET search_path TO app
+
+  jpa:
+    open-in-view: false
+    show-sql: false
+    hibernate:
+      # The schema is frozen: Hibernate only checks the entity mappings, it never creates or alters anything.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: app
+        jdbc:
+          time_zone: UTC
+
+  sql:
+    init:
+      # Never run schema.sql / data.sql at startup.
+      mode: never
+
+  mvc:
+    problemdetails:
+      # Errors use the ApiResponse envelope (GlobalExceptionHandler), not RFC 9457 bodies.
+      enabled: false
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+app:
+  security:
+    # BCrypt cost factor (2^12 rounds).
+    password-strength: 12
+    jwt:
+      # Base64 of at least 32 random bytes. Required: startup fails without it.
+      secret: ${JWT_SECRET}
+      expiration: ${JWT_EXPIRATION:PT30M}
+      issuer: merchant-platform
+    cors:
+      # Comma-separated origins. Empty = no cross-origin browser access.
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+    login:
+      # In-memory protection per mobile number (single instance).
+      max-failures: 5
+      window: PT15M
+  otp:
+    length: 6
+    ttl: PT5M
+    max-attempts: 5
+    max-requests-per-hour: 5
+    # Base64 of at least 32 random bytes; OTPs are stored as HMAC-SHA256 with this key. Required.
+    pepper: ${OTP_PEPPER}
+    # DISABLED (no delivery channel; OTP requests return 503) or DEV_RESPONSE (code returned in the API
+    # response; development and tests only). An SMS channel is added once a provider is chosen.
+    delivery: ${OTP_DELIVERY:DISABLED}
+  phone:
+    # Applied to 10-digit numbers entered without a country code.
+    default-country-code: "+91"
+  bootstrap:
+    admin:
+      # When both are set and no platform admin exists, one is created at startup. Unset them afterwards.
+      mobile: ${ADMIN_BOOTSTRAP_MOBILE:}
+      password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+      first-name: ${ADMIN_BOOTSTRAP_NAME:Platform Admin}
+
+logging:
+  level:
+    root: INFO
+    com.merchantplatform: INFO
+    org.hibernate.SQL: WARN

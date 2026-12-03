@@ -1,0 +1,72 @@
+package com.merchantplatform.merchant.controller;
+
+import jakarta.validation.Valid;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.merchantplatform.common.constants.ApiPaths;
+import com.merchantplatform.common.response.ApiResponse;
+import com.merchantplatform.common.response.PageResponse;
+import com.merchantplatform.merchant.dto.StaffCreateRequest;
+import com.merchantplatform.merchant.dto.StaffResponse;
+import com.merchantplatform.merchant.dto.StaffUpdateRequest;
+import com.merchantplatform.merchant.enums.StaffStatus;
+import com.merchantplatform.merchant.service.StaffService;
+
+/**
+ * Staff management for a merchant. Requires the STAFF_MANAGE permission at that merchant (the owner).
+ */
+@Tag(name = "Merchant staff")
+@RestController
+@RequestMapping(ApiPaths.API_V1 + "/merchants/{merchantId}/staff")
+public class StaffController {
+
+    private final StaffService staffService;
+
+    public StaffController(StaffService staffService) {
+        this.staffService = staffService;
+    }
+
+    @Operation(summary = "Add a staff member (MERCHANT_MANAGER or MERCHANT_CASHIER); merchant must be approved")
+    @PostMapping
+    public ResponseEntity<ApiResponse<StaffResponse>> add(@PathVariable Long merchantId,
+                                                          @Valid @RequestBody StaffCreateRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Staff member added", staffService.addStaff(merchantId, request)));
+    }
+
+    @Operation(summary = "List staff (newest first), optionally by status")
+    @GetMapping
+    public ResponseEntity<ApiResponse<PageResponse<StaffResponse>>> list(@PathVariable Long merchantId,
+                                                                         @RequestParam(required = false) StaffStatus status,
+                                                                         @RequestParam(defaultValue = "0") int page,
+                                                                         @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success(staffService.listStaff(merchantId, status, page, size)));
+    }
+
+    @Operation(summary = "Get one staff member")
+    @GetMapping("/{staffId}")
+    public ResponseEntity<ApiResponse<StaffResponse>> get(@PathVariable Long merchantId, @PathVariable Long staffId) {
+        return ResponseEntity.ok(ApiResponse.success(staffService.getStaff(merchantId, staffId)));
+    }
+
+    @Operation(summary = "Change a staff member's role, or remove their access (status INACTIVE)")
+    @PatchMapping("/{staffId}")
+    public ResponseEntity<ApiResponse<StaffResponse>> update(@PathVariable Long merchantId, @PathVariable Long staffId,
+                                                             @Valid @RequestBody StaffUpdateRequest request) {
+        return ResponseEntity.ok(ApiResponse.success("Staff member updated",
+                staffService.updateStaff(merchantId, staffId, request)));
+    }
+}

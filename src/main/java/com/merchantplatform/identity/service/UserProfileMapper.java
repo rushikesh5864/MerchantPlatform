@@ -1,0 +1,51 @@
+package com.merchantplatform.identity.service;
+
+import java.util.List;
+
+import org.springframework.stereotype.Component;
+
+import com.merchantplatform.customer.service.CustomerProfileService;
+import com.merchantplatform.identity.dto.UserProfileResponse;
+import com.merchantplatform.identity.entity.IdentityUser;
+import com.merchantplatform.merchant.dto.MerchantMembershipResponse;
+import com.merchantplatform.merchant.service.MerchantMembershipService;
+
+/**
+ * Builds the caller's own profile DTO. Entities are never returned from controllers.
+ */
+@Component
+public class UserProfileMapper {
+
+    private final UserAuthorityService userAuthorityService;
+    private final CustomerProfileService customerProfileService;
+    private final MerchantMembershipService membershipService;
+
+    public UserProfileMapper(UserAuthorityService userAuthorityService, CustomerProfileService customerProfileService,
+                             MerchantMembershipService membershipService) {
+        this.userAuthorityService = userAuthorityService;
+        this.customerProfileService = customerProfileService;
+        this.membershipService = membershipService;
+    }
+
+    public UserProfileResponse toResponse(IdentityUser user) {
+        List<String> roles = userAuthorityService.activeRoleCodes(user.getId());
+        String customerCode = customerProfileService.findCustomerCode(user.getId()).orElse(null);
+        List<MerchantMembershipResponse> memberships = membershipService.visibleMemberships(user.getId()).stream()
+                .map(MerchantMembershipResponse::from)
+                .toList();
+        return new UserProfileResponse(
+                user.getId(),
+                user.getMobileNumber(),
+                user.getEmail(),
+                user.getFirstName(),
+                user.getLastName(),
+                user.getProfileImageUrl(),
+                user.getType() == null ? null : user.getType().name(),
+                user.getStatus().name(),
+                roles,
+                customerCode,
+                memberships,
+                user.getLastLoginAt(),
+                user.getCreatedAt());
+    }
+}
