@@ -5,7 +5,8 @@
 .DESCRIPTION
     Walks through the three authentication parts with fresh random mobile numbers:
       1. Customer: OTP -> register -> profile -> customer-portal login
-      2. Merchant: OTP -> register owner + business -> merchant-portal login -> admin approval
+      2. Merchant: OTP -> register owner + business (with latitude/longitude) -> check the coordinates were
+                   saved -> merchant-portal login -> admin approval (skipped when auto-approved)
       3. Staff:    owner adds a cashier -> OTP activation -> staff-portal login -> merchant details
     Needs OTP_DELIVERY=DEV_RESPONSE (run-local.ps1 sets it). Step 2's approval and step 3 need the admin
     credentials passed to run-local.ps1.
@@ -80,7 +81,8 @@ $merchant = Step "Register merchant owner $ownerMobile" {
     (Invoke-Api POST "/api/v1/auth/register/merchant" @{
         mobileNumber = $ownerMobile; otp = $otp; firstName = "Owner"; password = $password
         business = @{ businessName = "Smoke Salon"; categoryCode = "SALON"
-                      address = @{ addressLine1 = "1 Main Road"; city = "Pune"; state = "Maharashtra"; pincode = "411001" } }
+                      address = @{ addressLine1 = "1 Main Road"; city = "Pune"; state = "Maharashtra"; pincode = "411001"
+                                   latitude = 18.5204303; longitude = 73.8567437 } }
     }).data
 }
 $ownerToken = $null
@@ -90,10 +92,19 @@ if ($merchant) {
     $merchantId = $merchant.merchant.id
     Write-Host "         merchant $merchantId ($($merchant.merchant.merchantCode)) status $($merchant.merchant.status)"
     Step "Merchant-portal login" { Invoke-Api POST "/api/v1/auth/login/merchant" @{ mobileNumber = $ownerMobile; password = $password } | Out-Null } | Out-Null
+    Step "Latitude/longitude saved (read back from the database)" {
+        $address = (Invoke-Api GET "/api/v1/merchants/$merchantId" $null $ownerToken).data.primaryAddress
+        if ([decimal]$address.latitude -ne [decimal]"18.5204303" -or [decimal]$address.longitude -ne [decimal]"73.8567437") {
+            throw "got latitude=$($address.latitude) longitude=$($address.longitude)"
+        }
+    } | Out-Null
 }
 
 $approved = $false
-if ($merchantId -and $AdminMobile -and $AdminPassword) {
+if ($merchant -and $merchant.merchant.status -eq "ACTIVE") {
+    Write-Host "  [OK]   Merchant is ACTIVE at once (auto-approve on, no admin step)" -ForegroundColor Green
+    $approved = $true
+} elseif ($merchantId -and $AdminMobile -and $AdminPassword) {
     $approved = Step "Admin approves the merchant" {
         $admin = (Invoke-Api POST "/api/v1/auth/login" @{ mobileNumber = $AdminMobile; password = $AdminPassword }).data.accessToken
         $result = Invoke-Api PATCH "/api/v1/admin/merchants/$merchantId/status" @{ status = "ACTIVE" } $admin

@@ -37,6 +37,8 @@ import org.springframework.web.client.RestClient;
                 "JWT_SECRET=aW50ZWdyYXRpb24tdGVzdC1qd3Qtc2VjcmV0LWtleS0wMTIzNDU2Nzg5",
                 "OTP_PEPPER=aW50ZWdyYXRpb24tdGVzdC1vdHAtcGVwcGVyLWtleS0wMTIzNDU2Nzg5",
                 "OTP_DELIVERY=DEV_RESPONSE",
+                "OTP_FIXED_CODE=",
+                "MERCHANT_AUTO_APPROVE=false",
                 "ADMIN_BOOTSTRAP_MOBILE=" + AbstractPostgresIT.ADMIN_MOBILE,
                 "ADMIN_BOOTSTRAP_PASSWORD=" + AbstractPostgresIT.ADMIN_PASSWORD,
                 "app.security.password-strength=4"

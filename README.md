@@ -70,21 +70,26 @@ The schema is frozen. The application **never** creates or alters database objec
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `DB_URL` | No | `jdbc:postgresql://localhost:5432/merchant_platform` | JDBC URL |
-| `DB_USERNAME` | **Yes** | — | Database user |
-| `DB_PASSWORD` | **Yes** | — | Database password |
+| `DB_USERNAME` | No | `postgres` | Database user |
+| `DB_PASSWORD` | No | `1111` (local dev) | Database password |
 | `DB_POOL_SIZE` | No | `10` | Hikari maximum pool size |
 | `SERVER_PORT` | No | `8080` | HTTP port |
-| `JWT_SECRET` | **Yes** | — | Base64, ≥ 32 bytes (`openssl rand -base64 48`) |
+| `JWT_SECRET` | Prod: **yes** | dev key in yml | Base64, ≥ 32 bytes (`openssl rand -base64 48`) |
 | `JWT_EXPIRATION` | No | `PT30M` | Access-token lifetime |
-| `OTP_PEPPER` | **Yes** | — | Base64, ≥ 32 bytes; HMAC key for stored OTPs |
-| `OTP_DELIVERY` | No | `DISABLED` | `DEV_RESPONSE` returns OTPs in API responses — development only |
+| `OTP_PEPPER` | Prod: **yes** | dev key in yml | Base64, ≥ 32 bytes; HMAC key for stored OTPs |
+| `OTP_DELIVERY` | No | `DEV_RESPONSE` | `DEV_RESPONSE` returns OTPs in API responses — development only |
+| `MERCHANT_AUTO_APPROVE` | No | `true` | `true`: new merchants are ACTIVE at once (wallet opened). `false`: PENDING until an admin approves |
+| `OTP_FIXED_CODE` | No | `1234` | Development only: every OTP is this code (4-8 digits). Needs `DEV_RESPONSE`. Empty = random codes |
 | `CORS_ALLOWED_ORIGINS` | No | empty | Comma-separated browser origins |
-| `ADMIN_BOOTSTRAP_MOBILE` / `_PASSWORD` / `_NAME` | No | — | One-time first admin |
+| `ADMIN_BOOTSTRAP_MOBILE` / `_PASSWORD` / `_NAME` | No | `9000000001` / `Admin12345` | First admin, created only if none exists |
 
-See `.env.example`. Spring Boot does not read `.env` files itself: set the variables in your shell or IDE.
+`application.yml` holds a local-development default for every value, so the app runs as-is (also straight from
+IntelliJ). **For any shared or production deployment override `DB_PASSWORD`, `JWT_SECRET`, `OTP_PEPPER`,
+`OTP_DELIVERY=DISABLED`, `OTP_FIXED_CODE=` (empty) and the admin bootstrap values.** See `.env.example`.
 
-> **OTP delivery:** no SMS provider has been chosen yet. With `OTP_DELIVERY=DISABLED` (the default)
-> registration and password reset cannot be completed. Use `DEV_RESPONSE` only for local development.
+> **OTP delivery:** no SMS provider has been chosen yet. The development default `DEV_RESPONSE` with
+> `OTP_FIXED_CODE=1234` makes every OTP `1234`. With `OTP_DELIVERY=DISABLED` registration and password reset
+> cannot be completed until an SMS channel is added.
 
 ## Build, test and run
 

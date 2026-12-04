@@ -51,6 +51,9 @@ public class OtpService {
         if (properties.delivery() == OtpProperties.Delivery.DEV_RESPONSE) {
             log.warn("OTP delivery is DEV_RESPONSE: OTP codes are returned in API responses. Never use this in production.");
         }
+        if (properties.fixedCode() != null) {
+            log.warn("OTP fixed code is ON: every OTP is the same configured code. Local development only.");
+        }
     }
 
     /**
@@ -113,6 +116,9 @@ public class OtpService {
     }
 
     private String generateCode() {
+        if (properties.fixedCode() != null) {
+            return properties.fixedCode();
+        }
         StringBuilder code = new StringBuilder(properties.length());
         for (int i = 0; i < properties.length(); i++) {
             code.append(random.nextInt(10));

@@ -45,6 +45,8 @@ class MerchantAuthIT extends AbstractPostgresIT {
                 merchantId)).isEqualTo(1);
         assertThat(queryLong("SELECT count(*) FROM app.merchant_addresses WHERE merchant_id = ? AND is_primary", merchantId))
                 .isEqualTo(1);
+        assertThat(queryLong("SELECT count(*) FROM app.merchant_addresses WHERE merchant_id = ? "
+                + "AND latitude = 18.5204303 AND longitude = 73.8567437", merchantId)).isEqualTo(1);
         assertThat(queryLong("SELECT count(*) FROM app.merchant_wallets WHERE merchant_id = ?", merchantId)).isZero();
         assertThat(queryLong("SELECT count(*) FROM app.audit_logs WHERE merchant_id = ? AND action = 'MERCHANT_REGISTERED'",
                 merchantId)).isEqualTo(1);
