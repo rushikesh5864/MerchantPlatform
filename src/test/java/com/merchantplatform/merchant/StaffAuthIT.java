@@ -13,12 +13,12 @@ import com.merchantplatform.support.AbstractPostgresIT;
 import com.merchantplatform.support.SchemaFingerprint;
 
 /**
- * Authentication Part 3: owner adds staff, staff activate their login with an OTP or accept an invitation,
+ * Authentication Part 3: owner creates staff accounts with PINs or invites existing users,
  * staff portal login, role checks and immediate loss of access when removed.
  */
 class StaffAuthIT extends AbstractPostgresIT {
 
-    private static final String STAFF_PASSWORD = "Staff1234";
+    private static final String STAFF_PIN = "1234";
 
     private record ApprovedMerchant(long merchantId, String ownerToken) {
     }
@@ -32,36 +32,42 @@ class StaffAuthIT extends AbstractPostgresIT {
 
     private ResponseEntity<Map<String, Object>> addStaff(ApprovedMerchant merchant, String mobile, String role) {
         return send("POST", "/api/v1/merchants/" + merchant.merchantId() + "/staff",
-                Map.of("mobileNumber", mobile, "firstName", "Sam", "role", role), merchant.ownerToken());
+                Map.of("mobileNumber", mobile, "firstName", "Sam", "pin", STAFF_PIN, "role", role),
+                merchant.ownerToken());
     }
 
-    /** Adds a brand-new number as staff, activates it and returns the staff token. */
-    private String activatedStaff(ApprovedMerchant merchant, String mobile, String role) {
+    /** Creates a brand-new staff login and signs in with its PIN. */
+    private String registeredStaff(ApprovedMerchant merchant, String mobile, String role) {
         assertThat(addStaff(merchant, mobile, role).getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        ResponseEntity<Map<String, Object>> activated = post("/api/v1/auth/staff/activate", Map.of(
-                "mobileNumber", mobile, "otp", otp(mobile, "STAFF_ACTIVATION"), "password", STAFF_PASSWORD));
-        assertThat(activated.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return (String) data(activated).get("accessToken");
+        ResponseEntity<Map<String, Object>> login = post("/api/v1/auth/login/staff",
+                Map.of("mobileNumber", mobile, "pin", STAFF_PIN));
+        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return (String) data(login).get("accessToken");
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void newStaffActivatesWithOtpAndSignsInToTheStaffPortalOnly() {
+    void ownerCreatesActiveStaffAccountAndStaffSignsInWithPin() throws Exception {
         ApprovedMerchant merchant = approvedMerchant("Royal Salon");
         String mobile = randomMobile();
 
         ResponseEntity<Map<String, Object>> added = addStaff(merchant, mobile, "MERCHANT_CASHIER");
         assertThat(added.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(data(added)).containsEntry("status", "PENDING").containsEntry("accountStatus", "PENDING")
-                .containsEntry("nextStep", "ACTIVATE_ACCOUNT_WITH_OTP").containsEntry("role", "MERCHANT_CASHIER");
+        Map<String, Object> staff = data(added);
+        assertThat(staff).containsEntry("status", "ACTIVE").containsEntry("accountStatus", "ACTIVE")
+                .containsEntry("role", "MERCHANT_CASHIER");
+        assertThat(staff).doesNotContainKey("pin").doesNotContainKey("password");
+        long userId = ((Number) staff.get("userId")).longValue();
+        long staffId = ((Number) staff.get("staffId")).longValue();
+        assertThat(queryLong("SELECT count(*) FROM app.identity_users WHERE id = ? AND status = 'ACTIVE' "
+                + "AND type = 'STAFF' AND password_hash IS NOT NULL", userId)).isEqualTo(1);
+        assertThat(queryLong("SELECT count(*) FROM app.merchant_staff WHERE id = ? AND user_id = ? "
+                + "AND merchant_id = ? AND status = 'ACTIVE'", staffId, userId, merchant.merchantId())).isEqualTo(1);
 
-        // No password yet: cannot sign in before activation.
-        assertThat(signIn("/api/v1/auth/login/staff", mobile, STAFF_PASSWORD).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-
-        ResponseEntity<Map<String, Object>> activated = post("/api/v1/auth/staff/activate", Map.of(
-                "mobileNumber", mobile, "otp", otp(mobile, "STAFF_ACTIVATION"), "password", STAFF_PASSWORD));
-        assertThat(activated.getStatusCode()).isEqualTo(HttpStatus.OK);
-        Map<String, Object> user = (Map<String, Object>) data(activated).get("user");
+        ResponseEntity<Map<String, Object>> loggedIn = post("/api/v1/auth/login/staff",
+                Map.of("mobileNumber", mobile, "pin", STAFF_PIN));
+        assertThat(loggedIn.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map<String, Object> user = (Map<String, Object>) data(loggedIn).get("user");
         assertThat(user.get("type")).isEqualTo("STAFF");
         List<Map<String, Object>> memberships = (List<Map<String, Object>>) user.get("merchantMemberships");
         assertThat(memberships).singleElement().satisfies(m -> {
@@ -69,11 +75,12 @@ class StaffAuthIT extends AbstractPostgresIT {
             assertThat(((Number) m.get("merchantId")).longValue()).isEqualTo(merchant.merchantId());
         });
 
-        assertThat(signIn("/api/v1/auth/login/staff", mobile, STAFF_PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(signIn("/api/v1/auth/login/merchant", mobile, STAFF_PASSWORD).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(signIn("/api/v1/auth/login/customer", mobile, STAFF_PASSWORD).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(post("/api/v1/auth/login/staff", Map.of("mobileNumber", mobile, "pin", "9999"))
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(signIn("/api/v1/auth/login/merchant", mobile, STAFF_PIN).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(signIn("/api/v1/auth/login/customer", mobile, STAFF_PIN).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
-        String staffToken = (String) data(activated).get("accessToken");
+        String staffToken = (String) data(loggedIn).get("accessToken");
         assertThat(get("/api/v1/merchants/" + merchant.merchantId(), staffToken).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
@@ -82,7 +89,8 @@ class StaffAuthIT extends AbstractPostgresIT {
         Map<String, Object> pending = signUpMerchant(randomMobile(), "Not Yet Approved");
 
         ResponseEntity<Map<String, Object>> response = send("POST", "/api/v1/merchants/" + merchantIdOf(pending) + "/staff",
-                Map.of("mobileNumber", randomMobile(), "firstName", "Early", "role", "MERCHANT_CASHIER"), tokenOf(pending));
+                Map.of("mobileNumber", randomMobile(), "firstName", "Early", "pin", STAFF_PIN,
+                        "role", "MERCHANT_CASHIER"), tokenOf(pending));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(message(response)).isEqualTo("This action is available after the merchant is approved");
@@ -91,13 +99,14 @@ class StaffAuthIT extends AbstractPostgresIT {
     @Test
     void cashierAndManagerCannotManageStaff() {
         ApprovedMerchant merchant = approvedMerchant("Speedy Wash");
-        String cashier = activatedStaff(merchant, randomMobile(), "MERCHANT_CASHIER");
-        String manager = activatedStaff(merchant, randomMobile(), "MERCHANT_MANAGER");
+        String cashier = registeredStaff(merchant, randomMobile(), "MERCHANT_CASHIER");
+        String manager = registeredStaff(merchant, randomMobile(), "MERCHANT_MANAGER");
         String staffPath = "/api/v1/merchants/" + merchant.merchantId() + "/staff";
 
         for (String token : List.of(cashier, manager)) {
             ResponseEntity<Map<String, Object>> add = send("POST", staffPath,
-                    Map.of("mobileNumber", randomMobile(), "firstName", "X", "role", "MERCHANT_CASHIER"), token);
+                    Map.of("mobileNumber", randomMobile(), "firstName", "X", "pin", STAFF_PIN,
+                            "role", "MERCHANT_CASHIER"), token);
             assertThat(add.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
             assertThat(get(staffPath, token).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         }
@@ -111,7 +120,8 @@ class StaffAuthIT extends AbstractPostgresIT {
         ResponseEntity<Map<String, Object>> list = get("/api/v1/merchants/" + merchantA.merchantId() + "/staff",
                 merchantB.ownerToken());
         ResponseEntity<Map<String, Object>> add = send("POST", "/api/v1/merchants/" + merchantA.merchantId() + "/staff",
-                Map.of("mobileNumber", randomMobile(), "firstName", "X", "role", "MERCHANT_CASHIER"), merchantB.ownerToken());
+                Map.of("mobileNumber", randomMobile(), "firstName", "X", "pin", STAFF_PIN,
+                        "role", "MERCHANT_CASHIER"), merchantB.ownerToken());
 
         assertThat(list.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(add.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -122,7 +132,7 @@ class StaffAuthIT extends AbstractPostgresIT {
     void removedStaffLoseAccessImmediatelyEvenWithAValidToken() {
         ApprovedMerchant merchant = approvedMerchant("Clean Clothes");
         String mobile = randomMobile();
-        String staffToken = activatedStaff(merchant, mobile, "MERCHANT_CASHIER");
+        String staffToken = registeredStaff(merchant, mobile, "MERCHANT_CASHIER");
         Map<String, Object> page = data(get("/api/v1/merchants/" + merchant.merchantId() + "/staff?status=ACTIVE",
                 merchant.ownerToken()));
         long staffId = ((List<Map<String, Object>>) page.get("content")).stream()
@@ -137,7 +147,8 @@ class StaffAuthIT extends AbstractPostgresIT {
         assertThat(removed.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(data(removed).get("status")).isEqualTo("INACTIVE");
         assertThat(get("/api/v1/merchants/" + merchant.merchantId(), staffToken).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(signIn("/api/v1/auth/login/staff", mobile, STAFF_PASSWORD).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(post("/api/v1/auth/login/staff", Map.of("mobileNumber", mobile, "pin", STAFF_PIN))
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -234,8 +245,9 @@ class StaffAuthIT extends AbstractPostgresIT {
     void removedStaffCanBeReinvitedAndMustActivateAgain() {
         ApprovedMerchant merchant = approvedMerchant("Second Chance");
         String mobile = randomMobile();
-        assertThat(addStaff(merchant, mobile, "MERCHANT_CASHIER").getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        long staffId = firstStaffId(merchant, "PENDING");
+        ResponseEntity<Map<String, Object>> added = addStaff(merchant, mobile, "MERCHANT_CASHIER");
+        assertThat(added.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        long staffId = ((Number) data(added).get("staffId")).longValue();
         send("PATCH", "/api/v1/merchants/" + merchant.merchantId() + "/staff/" + staffId, Map.of("status", "INACTIVE"),
                 merchant.ownerToken());
 
@@ -246,19 +258,34 @@ class StaffAuthIT extends AbstractPostgresIT {
     }
 
     @Test
-    void staffActivationOtpIsOnlyIssuedToPendingStaffAccounts() {
-        String unknown = randomMobile();
-        String customer = randomMobile();
-        signUpCustomer(customer, "Already Active");
+    void pinIsRequiredAndRoleDefaultsToCashier() {
+        ApprovedMerchant merchant = approvedMerchant("PIN Validation");
+        String mobile = randomMobile();
 
-        assertThat(otp(unknown, "STAFF_ACTIVATION")).isNull();
-        assertThat(otp(customer, "STAFF_ACTIVATION")).isNull();
+        ResponseEntity<Map<String, Object>> missingPin = send("POST",
+                "/api/v1/merchants/" + merchant.merchantId() + "/staff",
+                Map.of("mobileNumber", randomMobile(), "firstName", "No Pin"), merchant.ownerToken());
+        ResponseEntity<Map<String, Object>> registered = send("POST",
+                "/api/v1/merchants/" + merchant.merchantId() + "/staff",
+                Map.of("mobileNumber", mobile, "firstName", "Rahul", "lastName", "Patil",
+                        "email", "rahul@example.com", "pin", STAFF_PIN), merchant.ownerToken());
+        ResponseEntity<Map<String, Object>> invalidPin = send("POST",
+                "/api/v1/merchants/" + merchant.merchantId() + "/staff",
+                Map.of("mobileNumber", randomMobile(), "firstName", "Invalid", "pin", "123"), merchant.ownerToken());
+
+        assertThat(missingPin.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(data(registered)).containsEntry("role", "MERCHANT_CASHIER")
+                .containsEntry("status", "ACTIVE").containsEntry("accountStatus", "ACTIVE");
+        assertThat(invalidPin.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(post("/api/v1/auth/login/staff", Map.of("mobileNumber", mobile, "pin", STAFF_PIN))
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
     void schemaIsStillUnchangedAfterMerchantAndStaffTraffic() {
         ApprovedMerchant merchant = approvedMerchant("Fingerprint Check");
-        activatedStaff(merchant, randomMobile(), "MERCHANT_CASHIER");
+        registeredStaff(merchant, randomMobile(), "MERCHANT_CASHIER");
 
         assertThat(SchemaFingerprint.of(DB_URL, DB_USER, DB_PASSWORD)).isEqualTo(BASELINE_FINGERPRINT);
     }

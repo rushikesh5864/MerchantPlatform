@@ -120,7 +120,7 @@ right app. Portal-specific logins refuse accounts without that access (403).
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| POST | `/api/v1/auth/otp/request` | Public | OTP: `REGISTER`, `RESET_PASSWORD`, `STAFF_ACTIVATION` (5/hour/number) |
+| POST | `/api/v1/auth/otp/request` | Public | OTP: `REGISTER`, `RESET_PASSWORD` (5/hour/number) |
 | POST | `/api/v1/auth/register/customer` | Public | Register with mobile + OTP + password → token (201) |
 | POST | `/api/v1/auth/login/customer` | Public | Customer app login (needs CUSTOMER role) |
 | POST | `/api/v1/auth/login` | Public | Generic login (any active account) |
@@ -134,12 +134,15 @@ right app. Portal-specific logins refuse accounts without that access (403).
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/v1/merchant-categories` | Public | Category codes for registration |
-| POST | `/api/v1/auth/register/merchant` | Public | New owner (OTP `REGISTER`) + business (+ optional address) → token; merchant `PENDING` |
+| POST | `/api/v1/auth/register/merchant` | Public | New owner (OTP `REGISTER`) + business (+ optional address) → token; creates wallet and merchant QR code; merchant `PENDING` |
 | POST | `/api/v1/me/merchants` | Bearer | Existing user (e.g. a customer) registers a business; `PENDING` |
 | POST | `/api/v1/auth/login/merchant` | Public | Owner portal login (works while `PENDING`, to see status) |
 | GET | `/api/v1/merchants/{merchantId}` | Bearer, member | Merchant details; non-members get 404 |
 | GET | `/api/v1/admin/merchants?status=PENDING` | `MERCHANT_APPROVE` | Review queue |
-| PATCH | `/api/v1/admin/merchants/{merchantId}/status` | `MERCHANT_APPROVE` | `ACTIVE` (approve/reactivate), `REJECTED`, `SUSPENDED`; approval opens `merchant_wallets` once |
+| PATCH | `/api/v1/admin/merchants/{merchantId}/status` | `MERCHANT_APPROVE` | `ACTIVE` (approve/reactivate), `REJECTED`, `SUSPENDED`; activation ensures `merchant_wallets` exists |
+
+Both registration routes create an active INR wallet and a merchant QR-code record in the same transaction. The QR
+record stores the merchant code as its scannable payload; the schema stores this as text, not a rendered image.
 
 Lifecycle: `PENDING → ACTIVE | REJECTED`, `ACTIVE ⇄ SUSPENDED`. `REJECTED` is final.
 
@@ -147,20 +150,31 @@ Lifecycle: `PENDING → ACTIVE | REJECTED`, `ACTIVE ⇄ SUSPENDED`. `REJECTED` i
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| POST | `/api/v1/merchants/{merchantId}/staff` | Owner (`STAFF_MANAGE`), merchant `ACTIVE` | Add `MERCHANT_MANAGER` or `MERCHANT_CASHIER` by mobile |
+| POST | `/api/v1/merchants/{merchantId}/staff` | Owner (`STAFF_MANAGE`), merchant `ACTIVE` | Create active staff login with mobile + four-digit PIN; role defaults to `MERCHANT_CASHIER` |
 | GET | `/api/v1/merchants/{merchantId}/staff[?status=]` | Owner | Paged staff list with membership and account status |
 | GET / PATCH | `/api/v1/merchants/{merchantId}/staff/{staffId}` | Owner | Change role or remove access (`INACTIVE`) |
-| POST | `/api/v1/auth/staff/activate` | Public | New staff: OTP `STAFF_ACTIVATION` + own password → token |
 | GET | `/api/v1/me/staff-memberships` | Bearer | My memberships and pending invitations |
 | POST | `/api/v1/me/staff-memberships/{id}/accept` · `/decline` | Bearer | Existing account accepts/declines an invitation |
-| POST | `/api/v1/auth/login/staff` | Public | Staff app login (needs an ACTIVE manager/cashier membership) |
+| POST | `/api/v1/auth/login/staff` | Public | Staff app login with `mobileNumber` + `pin` (also accepts `password` for existing accounts) |
 
 Staff onboarding:
 
-- **New number:** the owner adds it → a login account is created `PENDING` with **no password** → the
-  person requests an OTP (`STAFF_ACTIVATION`) and sets their own password → membership `ACTIVE`.
-  The owner never knows the staff password.
-- **Existing account** (e.g. a customer): the membership stays `PENDING` until they accept it.
+- **New number:** the owner supplies staff details and a four-digit PIN. The API creates an `ACTIVE`
+  `identity_users` account and `merchant_staff` membership in one transaction. The PIN is BCrypt-hashed in
+  `identity_users.password_hash` and is never returned; staff can log in immediately.
+- **Existing account** (e.g. a customer): the API does not replace that account's credentials. The membership
+  stays `PENDING` until the account owner accepts the invitation; their existing password remains unchanged.
+- Example request (role is optional and defaults to `MERCHANT_CASHIER`):
+
+  ```json
+  {
+    "firstName": "Rahul",
+    "lastName": "Patil",
+    "mobileNumber": "9876543210",
+    "email": "rahul@example.com",
+    "pin": "1234"
+  }
+  ```
 - **Removal:** `PATCH … {"status":"INACTIVE"}` takes effect on the next request, even with a valid token.
   Rows are kept (never deleted) so collections stay attributable. To restore access, add the person again.
 - Roles: owner = all merchant permissions; manager = customers, credits, all transactions/collections;
@@ -190,7 +204,7 @@ Staff onboarding:
 | `LoginAttemptLimiterTest`, `MobileNumberNormalizerTest`, `OtpHasherTest`, `CustomerCodeGeneratorTest`, `RequestMetadataTest`, `RequestLoggingFilterTest`, `LogMaskingTest` | Building blocks |
 | `ApplicationStartupIT` | Starts against PostgreSQL 18 (dump + seed), health/docs public, everything else 401, schema fingerprint unchanged |
 | `MerchantAuthIT` | Owner registration (new and existing user), PENDING state, owner membership, address, portal rules, unknown category, member-only details, admin approval lifecycle and single ledger creation, admin-only access |
-| `StaffAuthIT` | Add staff only after approval, OTP activation, staff-portal-only login, cashier/manager cannot manage staff, cross-merchant isolation, immediate loss of access, invitation accept/decline, no accepting others' invitations, duplicates, owner row protected, re-invite |
+| `StaffAuthIT` | Create active staff with PIN, staff-portal-only login, cashier/manager cannot manage staff, cross-merchant isolation, immediate loss of access, existing-account invitation accept/decline, no accepting others' invitations, duplicates, owner row protected, re-invite |
 | `AuthFlowIT` | Registration, duplicate mobile, OTP lockout and rate limit, OTP stored hashed, login formats, same 401 for wrong password/unknown number, 429 after failures, inactive user (login 403, token 401), invalid token, profile update + audit, password change/reset, schema unchanged |
 
 Integration tests use the database in `TEST_DB_URL` (+ `TEST_DB_USERNAME`, `TEST_DB_PASSWORD`) when set —

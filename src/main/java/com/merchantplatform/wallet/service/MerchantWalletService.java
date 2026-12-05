@@ -8,7 +8,7 @@ import com.merchantplatform.wallet.entity.MerchantWallet;
 import com.merchantplatform.wallet.repository.MerchantWalletRepository;
 
 /**
- * Merchant collection ledger lifecycle. Phase 2 only opens the ledger; money movements arrive in Phase 7.
+ * Merchant collection ledger lifecycle. Registration opens the ledger; money movements arrive in Phase 7.
  */
 @Service
 public class MerchantWalletService {

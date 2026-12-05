@@ -28,6 +28,7 @@ import com.merchantplatform.identity.dto.LoginRequest;
 import com.merchantplatform.identity.dto.OtpRequest;
 import com.merchantplatform.identity.dto.OtpRequestResponse;
 import com.merchantplatform.identity.dto.ResetPasswordRequest;
+import com.merchantplatform.identity.dto.StaffLoginRequest;
 import com.merchantplatform.identity.entity.IdentityUser;
 import com.merchantplatform.identity.enums.LoginPortal;
 import com.merchantplatform.identity.enums.OtpPurpose;
@@ -39,7 +40,7 @@ import com.merchantplatform.security.LoginAttemptLimiter;
 
 /**
  * Customer registration, login for every portal, logout, OTP requests and password reset.
- * Merchant registration and staff activation live in the merchant module and reuse the same building blocks.
+ * Merchant registration and staff management live in the merchant module and reuse the same building blocks.
  */
 @Slf4j
 @Service
@@ -84,7 +85,6 @@ public class AuthService {
      * <ul>
      *   <li>REGISTER (customers and merchant owners): refused with 409 if the number is already registered.</li>
      *   <li>RESET_PASSWORD: same answer either way; an OTP is only created for registered numbers.</li>
-     *   <li>STAFF_ACTIVATION: same answer either way; an OTP is only created for staff accounts awaiting activation.</li>
      * </ul>
      */
     @Transactional
@@ -99,7 +99,6 @@ public class AuthService {
                 yield true;
             }
             case RESET_PASSWORD -> existing.isPresent();
-            case STAFF_ACTIVATION -> existing.map(user -> user.getStatus() == UserStatus.PENDING).orElse(false);
         };
         if (!eligible) {
             return new OtpRequestResponse(otpService.validity().toSeconds(), null);
@@ -134,19 +133,28 @@ public class AuthService {
      */
     @Transactional
     public AuthTokenResponse login(LoginRequest request, LoginPortal portal) {
-        String mobile = mobileNumberNormalizer.normalize(request.mobileNumber());
+        return login(request.mobileNumber(), request.password(), portal);
+    }
+
+    @Transactional
+    public AuthTokenResponse loginStaff(StaffLoginRequest request) {
+        return login(request.mobileNumber(), request.pin(), LoginPortal.STAFF);
+    }
+
+    private AuthTokenResponse login(String mobileNumber, String credential, LoginPortal portal) {
+        String mobile = mobileNumberNormalizer.normalize(mobileNumber);
         if (loginAttemptLimiter.isBlocked(mobile)) {
             throw new TooManyRequestsException("Too many failed login attempts. Try again later");
         }
         Optional<IdentityUser> found = userRepository.findByMobileNumber(mobile);
         if (found.isEmpty() || found.get().getPasswordHash() == null) {
-            passwordEncoder.matches(request.password(), timingDummyHash);
+            passwordEncoder.matches(credential, timingDummyHash);
             loginAttemptLimiter.recordFailure(mobile);
             log.warn("Login failed for {}", LogMasking.maskMobile(mobile));
             throw new InvalidCredentialsException();
         }
         IdentityUser user = found.get();
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (!passwordEncoder.matches(credential, user.getPasswordHash())) {
             loginAttemptLimiter.recordFailure(mobile);
             auditService.recordIndependently(
                     AuditEntry.of(user.getId(), AuditAction.LOGIN_FAILED, AuditAction.ENTITY_USER, user.getId()));

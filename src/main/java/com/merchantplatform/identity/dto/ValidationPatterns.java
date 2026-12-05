@@ -17,6 +17,10 @@ public final class ValidationPatterns {
 
     public static final String PINCODE = "^[0-9A-Za-z\\- ]{3,10}$";
 
+    public static final String PIN = "^\\d{4}$";
+
+    public static final String PIN_MESSAGE = "must contain exactly 4 digits";
+
     private ValidationPatterns() {
     }
 }

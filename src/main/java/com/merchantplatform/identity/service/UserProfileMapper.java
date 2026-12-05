@@ -44,7 +44,6 @@ public class UserProfileMapper {
                 user.getStatus().name(),
                 roles,
                 customerCode,
-                memberships,
                 user.getLastLoginAt(),
                 user.getCreatedAt());
     }

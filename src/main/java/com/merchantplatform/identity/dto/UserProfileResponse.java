@@ -10,7 +10,7 @@ import com.merchantplatform.merchant.dto.MerchantMembershipResponse;
  *
  * @param roles               global roles (CUSTOMER, MERCHANT_USER, PLATFORM_ADMIN)
  * @param customerCode        present when the user has a customer profile
- * @param merchantMemberships ACTIVE and PENDING memberships as owner or staff, with the role at each merchant
+// * @param merchantMemberships ACTIVE and PENDING memberships as owner or staff, with the role at each merchant
  */
 public record UserProfileResponse(
         Long id,
@@ -23,7 +23,7 @@ public record UserProfileResponse(
         String status,
         List<String> roles,
         String customerCode,
-        List<MerchantMembershipResponse> merchantMemberships,
+//        List<MerchantMembershipResponse> merchantMemberships,
         Instant lastLoginAt,
         Instant createdAt) {
 }

@@ -12,7 +12,7 @@ public final class RoleCodes {
 
     public static final String PLATFORM_ADMIN = "PLATFORM_ADMIN";
     public static final String CUSTOMER = "CUSTOMER";
-    public static final String MERCHANT_USER = "MERCHANT_USER";
+    public static final String MERCHANT_USER = "MERCHANT_STAFF";
 
     public static final String MERCHANT_OWNER = "MERCHANT_OWNER";
     public static final String MERCHANT_MANAGER = "MERCHANT_MANAGER";

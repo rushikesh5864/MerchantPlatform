@@ -26,7 +26,7 @@ public record StaffResponse(
         String nextStep = null;
         if (view.status() == com.merchantplatform.merchant.enums.StaffStatus.PENDING) {
             nextStep = view.accountStatus() == com.merchantplatform.identity.enums.UserStatus.PENDING
-                    ? "ACTIVATE_ACCOUNT_WITH_OTP"
+                    ? "ACCOUNT_REQUIRES_SUPPORT"
                     : "ACCEPT_INVITATION";
         }
         return new StaffResponse(view.staffId(), view.userId(), view.firstName(), view.lastName(), view.mobileNumber(),

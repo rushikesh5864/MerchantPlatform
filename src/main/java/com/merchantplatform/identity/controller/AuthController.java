@@ -21,6 +21,7 @@ import com.merchantplatform.identity.dto.LoginRequest;
 import com.merchantplatform.identity.dto.OtpRequest;
 import com.merchantplatform.identity.dto.OtpRequestResponse;
 import com.merchantplatform.identity.dto.ResetPasswordRequest;
+import com.merchantplatform.identity.dto.StaffLoginRequest;
 import com.merchantplatform.identity.enums.LoginPortal;
 import com.merchantplatform.identity.service.AuthService;
 import com.merchantplatform.security.SecurityUtils;
@@ -38,7 +39,7 @@ public class AuthController {
         this.authService = authService;
     }
 
-    @Operation(summary = "Request an OTP (REGISTER, RESET_PASSWORD or STAFF_ACTIVATION)")
+    @Operation(summary = "Request an OTP (REGISTER or RESET_PASSWORD)")
     @SecurityRequirements
     @PostMapping("/otp/request")
     public ResponseEntity<ApiResponse<OtpRequestResponse>> requestOtp(@Valid @RequestBody OtpRequest request) {
@@ -79,8 +80,8 @@ public class AuthController {
     @Operation(summary = "Staff app login (requires an active manager or cashier membership)")
     @SecurityRequirements
     @PostMapping("/login/staff")
-    public ResponseEntity<ApiResponse<AuthTokenResponse>> loginStaff(@Valid @RequestBody LoginRequest request) {
-        return ResponseEntity.ok(ApiResponse.success(LOGIN_SUCCESSFUL, authService.login(request, LoginPortal.STAFF)));
+    public ResponseEntity<ApiResponse<AuthTokenResponse>> loginStaff(@Valid @RequestBody StaffLoginRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(LOGIN_SUCCESSFUL, authService.loginStaff(request)));
     }
 
     @Operation(summary = "Reset the password with an OTP")
