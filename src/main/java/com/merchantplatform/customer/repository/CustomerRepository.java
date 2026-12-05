@@ -1,14 +1,36 @@
 package com.merchantplatform.customer.repository;
 
+import java.util.List;
 import java.util.Optional;
 
+import com.merchantplatform.customer.dto.CustomerMerchantResponse;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.merchantplatform.customer.entity.Customer;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     Optional<Customer> findByUserId(Long userId);
 
     boolean existsByCustomerCode(String customerCode);
+
+    @Query(value = """
+        SELECT m.merchant_code AS "merchantCode",
+               m.business_name AS "businessName",
+               m.mobile_number AS "mobileNo",
+               m.business_description AS "businessDescription",
+               m.status AS "status",
+               cwa.balance AS "balance",
+               cwa.account_type AS "accountType"
+        FROM app.customers c
+        JOIN app.customer_wallet_accounts cwa ON cwa.customer_id = c.user_id
+        JOIN app.merchants m ON m.id = cwa.merchant_id
+        WHERE c.user_id = :customerId
+        ORDER BY m.business_name, cwa.id
+        """, nativeQuery = true)
+    List<CustomerMerchantResponse> findMerchantAccountsByCustomerId(
+            @Param("customerId") Long customerId);
+
 }

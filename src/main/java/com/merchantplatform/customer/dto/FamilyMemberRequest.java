@@ -16,5 +16,7 @@ public record FamilyMemberRequest(
         @JsonAlias("Relation")
         @NotBlank @Size(max = 50) String relation,
         @Email @Size(max = 255) String email,
-        @Size(max = 7) String gender
+        @Size(max = 7) String gender,
+        @NotBlank @Size(max = 50) String merchantCode
+
 ) {}

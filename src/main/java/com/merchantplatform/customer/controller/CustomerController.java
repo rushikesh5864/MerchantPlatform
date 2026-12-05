@@ -1,6 +1,7 @@
 package com.merchantplatform.customer.controller;
 
-import com.merchantplatform.customer.dto.AddFamilyMembersRequest;
+import com.merchantplatform.customer.dto.*;
+import com.merchantplatform.customer.service.CustomerMerchantService;
 import jakarta.validation.Valid;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -8,17 +9,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
+import org.springframework.web.bind.annotation.*;
 import com.merchantplatform.common.constants.ApiPaths;
 import com.merchantplatform.common.response.ApiResponse;
-import com.merchantplatform.customer.dto.FamilyMemberRequest;
-import com.merchantplatform.customer.dto.FamilyMemberResponse;
 import com.merchantplatform.customer.service.CustomerFamilyService;
 
 import java.util.List;
@@ -58,9 +51,11 @@ import java.util.List;
 public class CustomerController {
 
     private final CustomerFamilyService familyService;
+    private final CustomerMerchantService customerMerchantService;
 
-    public CustomerController(CustomerFamilyService familyService) {
+    public CustomerController(CustomerFamilyService familyService,CustomerMerchantService customerMerchantService) {
         this.familyService = familyService;
+        this.customerMerchantService = customerMerchantService;
     }
 
     // CHANGED: family ID is explicit; request can contain multiple members.
@@ -84,5 +79,21 @@ public class CustomerController {
         return ResponseEntity.ok(ApiResponse.success(
                 "Family member updated",
                 familyService.update(customerFamilyId, familyMemberId, request)));
+    }
+
+    @Operation(summary = "Get merchants and wallet accounts details for a customer")
+    @GetMapping("/merchants-accounts")
+    public ResponseEntity<ApiResponse<List<CustomerMerchantResponse>>> getMerchants(
+            @RequestParam("cust_id") Long customerId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                customerMerchantService.getMerchants(customerId)));
+    }
+
+    @Operation(summary = "Get merchants and wallet accounts details for a customerFamily")
+    @GetMapping("/wallet-accounts")
+    public ResponseEntity<ApiResponse<List<CustomerFamilyMerchantWalletDetails>>> getWalletAccountsDetails(
+            @RequestParam("cust_family_id") Long customerFamilyId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                customerMerchantService.getWalletAccountsDetails(customerFamilyId)));
     }
 }
