@@ -8,7 +8,8 @@ import jakarta.validation.constraints.Size;
 import com.merchantplatform.identity.dto.ValidationPatterns;
 
 /**
- * Owner creates a staff login. The PIN is stored as a password hash and is never returned.
+ * Owner adds a staff member. No password is set here: the staff member activates their own login with an
+ * OTP (new number) or accepts the invitation from their existing account.
  *
  * @param role MERCHANT_MANAGER or MERCHANT_CASHIER
  */

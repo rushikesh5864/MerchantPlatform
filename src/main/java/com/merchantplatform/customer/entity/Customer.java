@@ -65,7 +65,13 @@ public class Customer {
     @Column(name = "customer_code", nullable = false, updatable = false, length = 20)
     private String customerCode;
 
-    public static Customer create(Long userId, String name, String customerCode, String area, String pincode) {
+    @Column(name = "dob", length = 10)
+    private String dob;
+
+    @Column(name = "gender", length = 7)
+    private String gender;
+
+    public static Customer create(Long userId, String name, String customerCode, String area, String pincode, String dob, String gender) {
         Customer customer = new Customer();
         customer.userId = userId;
         customer.name = name;
@@ -73,6 +79,8 @@ public class Customer {
         customer.area = area;
         customer.pincode = pincode;
         customer.status = RecordStatus.ACTIVE;
+        customer.dob = dob;
+        customer.gender = gender;
         return customer;
     }
 }
