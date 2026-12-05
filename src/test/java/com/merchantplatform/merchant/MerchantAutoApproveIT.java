@@ -45,7 +45,8 @@ class MerchantAutoApproveIT extends AbstractPostgresIT {
                 + "AND action = 'MERCHANT_STATUS_CHANGED'", merchantId)).isEqualTo(1);
 
         ResponseEntity<Map<String, Object>> added = send("POST", "/api/v1/merchants/" + merchantId + "/staff",
-                Map.of("mobileNumber", randomMobile(), "firstName", "Cashier", "role", "MERCHANT_CASHIER"),
+                Map.of("mobileNumber", randomMobile(), "firstName", "Cashier", "pin", "1234",
+                        "role", "MERCHANT_CASHIER"),
                 tokenOf(registration));
         assertThat(added.getStatusCode().value()).isEqualTo(201);
     }

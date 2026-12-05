@@ -7,7 +7,7 @@
       1. Customer: OTP -> register -> profile -> customer-portal login
       2. Merchant: OTP -> register owner + business (with latitude/longitude) -> check the coordinates were
                    saved -> merchant-portal login -> admin approval (skipped when auto-approved)
-      3. Staff:    owner adds a cashier -> OTP activation -> staff-portal login -> merchant details
+      3. Staff:    owner registers a cashier with a PIN -> staff-portal login -> merchant details
     Needs OTP_DELIVERY=DEV_RESPONSE (run-local.ps1 sets it). Step 2's approval and step 3 need the admin
     credentials passed to run-local.ps1.
 
@@ -119,14 +119,14 @@ if ($approved) {
     Write-Host "Part 3 - Staff"
     $staffMobile = New-Mobile
     Step "Owner adds cashier $staffMobile" {
-        $added = Invoke-Api POST "/api/v1/merchants/$merchantId/staff" @{ mobileNumber = $staffMobile; firstName = "Cashier"; role = "MERCHANT_CASHIER" } $ownerToken
-        if ($added.data.nextStep -ne "ACTIVATE_ACCOUNT_WITH_OTP") { throw "unexpected next step $($added.data.nextStep)" }
+        $added = Invoke-Api POST "/api/v1/merchants/$merchantId/staff" @{
+            mobileNumber = $staffMobile; firstName = "Cashier"; pin = "1234"; role = "MERCHANT_CASHIER"
+        } $ownerToken
+        if ($added.data.status -ne "ACTIVE") { throw "staff membership is not ACTIVE" }
     } | Out-Null
-    $staff = Step "Cashier activates the login with an OTP" {
-        $otp = Get-Otp $staffMobile "STAFF_ACTIVATION"
-        (Invoke-Api POST "/api/v1/auth/staff/activate" @{ mobileNumber = $staffMobile; otp = $otp; password = "Staff1234" }).data
+    $staff = Step "Cashier logs in with the PIN" {
+        (Invoke-Api POST "/api/v1/auth/login/staff" @{ mobileNumber = $staffMobile; pin = "1234" }).data
     }
-    Step "Staff-portal login" { Invoke-Api POST "/api/v1/auth/login/staff" @{ mobileNumber = $staffMobile; password = "Staff1234" } | Out-Null } | Out-Null
     if ($staff) {
         Step "Cashier reads merchant details" { Invoke-Api GET "/api/v1/merchants/$merchantId" $null $staff.accessToken | Out-Null } | Out-Null
     }

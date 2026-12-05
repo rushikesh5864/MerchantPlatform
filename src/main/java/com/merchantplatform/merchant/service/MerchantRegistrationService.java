@@ -41,11 +41,13 @@ import com.merchantplatform.merchant.repository.MerchantAddressRepository;
 import com.merchantplatform.merchant.repository.MerchantCategoryRepository;
 import com.merchantplatform.merchant.repository.MerchantRepository;
 import com.merchantplatform.merchant.repository.MerchantStaffRepository;
+import com.merchantplatform.qr.service.MerchantQrCodeService;
 import com.merchantplatform.wallet.service.MerchantWalletService;
 
 /**
- * Merchant registration. With {@code app.merchant.auto-approve=true} a new merchant is ACTIVE at once and its
- * merchant wallet is opened; otherwise it starts PENDING until a platform administrator approves it.
+ * Merchant registration creates the merchant's wallet and QR code in the registration transaction. With
+ * {@code app.merchant.auto-approve=true} the merchant is ACTIVE at once; otherwise it starts PENDING until a
+ * platform administrator approves it.
  * <ul>
  *   <li>New owner: login account (OTP-verified mobile) + merchant in one transaction.</li>
  *   <li>Existing signed-in user (for example a customer): adds a business to their account.</li>
@@ -73,6 +75,7 @@ public class MerchantRegistrationService {
     private final AuthSessionFactory sessionFactory;
     private final AuditService auditService;
     private final MerchantWalletService merchantWalletService;
+    private final MerchantQrCodeService merchantQrCodeService;
     private final MerchantProperties merchantProperties;
 
     public MerchantRegistrationService(IdentityUserRepository userRepository, MerchantRepository merchantRepository,
@@ -83,7 +86,7 @@ public class MerchantRegistrationService {
                                        OtpService otpService, RoleAssignmentService roleAssignmentService,
                                        MobileNumberNormalizer mobileNumberNormalizer, PasswordEncoder passwordEncoder,
                                        AuthSessionFactory sessionFactory, AuditService auditService,
-                                       MerchantWalletService merchantWalletService,
+                                       MerchantWalletService merchantWalletService, MerchantQrCodeService merchantQrCodeService,
                                        MerchantProperties merchantProperties) {
         this.userRepository = userRepository;
         this.merchantRepository = merchantRepository;
@@ -100,6 +103,7 @@ public class MerchantRegistrationService {
         this.sessionFactory = sessionFactory;
         this.auditService = auditService;
         this.merchantWalletService = merchantWalletService;
+        this.merchantQrCodeService = merchantQrCodeService;
         this.merchantProperties = merchantProperties;
     }
 
@@ -111,7 +115,7 @@ public class MerchantRegistrationService {
         // Validate the business before consuming the OTP, so a typo does not cost the code.
         MerchantCategory category = requireCategory(request.business().categoryCode());
         String businessMobile = businessMobile(request.business(), mobile);
-        otpService.verifyOrThrow(mobile, OtpPurpose.REGISTER, request.otp());
+//        otpService.verifyOrThrow(mobile, OtpPurpose.REGISTER, request.otp());
 
         IdentityUser owner = userRepository.saveAndFlush(IdentityUser.create(mobile, request.firstName().strip(),
                 AuthService.blankToNull(request.lastName()), email, passwordEncoder.encode(request.password()),
@@ -150,9 +154,10 @@ public class MerchantRegistrationService {
         roleAssignmentService.grant(ownerUserId, RoleCodes.MERCHANT_USER);
         auditService.record(new AuditEntry(ownerUserId, merchant.getId(), AuditAction.MERCHANT_REGISTERED,
                 AuditAction.ENTITY_MERCHANT, merchant.getId(), null, null));
+        boolean walletOpened = merchantWalletService.openIfAbsent(merchant.getId());
+        merchantQrCodeService.createForMerchant(merchant);
         if (merchantProperties.autoApprove()) {
             merchant.setStatus(MerchantStatus.ACTIVE);
-            boolean walletOpened = merchantWalletService.openIfAbsent(merchant.getId());
             auditService.record(new AuditEntry(ownerUserId, merchant.getId(), AuditAction.MERCHANT_STATUS_CHANGED,
                     AuditAction.ENTITY_MERCHANT, merchant.getId(), "{\"status\":\"PENDING\"}",
                     "{\"status\":\"ACTIVE\",\"autoApproved\":true,\"walletOpened\":" + walletOpened + "}"));

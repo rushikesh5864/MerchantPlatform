@@ -56,7 +56,6 @@ public class SecurityConfig {
             ApiPaths.API_V1 + "/auth/login/customer",
             ApiPaths.API_V1 + "/auth/login/merchant",
             ApiPaths.API_V1 + "/auth/login/staff",
-            ApiPaths.API_V1 + "/auth/staff/activate",
             ApiPaths.API_V1 + "/auth/password/reset"
     };
 

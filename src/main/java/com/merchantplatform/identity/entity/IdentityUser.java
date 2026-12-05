@@ -44,7 +44,7 @@ public class IdentityUser {
     @Column(name = "email", length = 255)
     private String email;
 
-    /** BCrypt hash; never the password itself. NULL until a password is set (e.g. pending staff). */
+    /** BCrypt hash; never the password or PIN itself. NULL only for accounts awaiting credentials. */
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
