@@ -27,7 +27,12 @@ public record MerchantRegistrationRequest(
         @NotBlank @Pattern(regexp = ValidationPatterns.PIN, message = ValidationPatterns.PIN_MESSAGE)
         String password,
         @NotNull @Valid
-        BusinessDetailsRequest business) {
+        BusinessDetailsRequest business)
+//        @Email @Size(max = 7)
+//        String gender,
+//        @Email @Size(max = 10)
+//        String dob)
+        {
 
     @Override
     public String toString() {

@@ -79,7 +79,8 @@ public class PlatformAdminBootstrap implements ApplicationRunner {
         String firstName = properties.firstName() == null || properties.firstName().isBlank()
                 ? "Platform Admin" : properties.firstName().strip();
         IdentityUser admin = userRepository.saveAndFlush(IdentityUser.create(mobile, firstName, null, null,
-                passwordEncoder.encode(properties.password()), UserType.ADMIN, UserStatus.ACTIVE));
+                passwordEncoder.encode(properties.password()), UserType.ADMIN, UserStatus.ACTIVE
+                ));
         roleAssignmentService.grant(admin.getId(), RoleCodes.PLATFORM_ADMIN);
         auditService.record(AuditEntry.of(admin.getId(), AuditAction.ADMIN_BOOTSTRAPPED, AuditAction.ENTITY_USER, admin.getId()));
         log.warn("Platform administrator created for {}. Remove ADMIN_BOOTSTRAP_* settings now.", LogMasking.maskMobile(mobile));

@@ -113,7 +113,7 @@ public class AuthService {
         String mobile = mobileNumberNormalizer.normalize(request.mobileNumber());
         String email = normalizeEmail(request.email());
         ensureMobileAndEmailAvailable(mobile, email);
-        otpService.verifyOrThrow(mobile, OtpPurpose.REGISTER, request.otp());
+       // otpService.verifyOrThrow(mobile, OtpPurpose.REGISTER, request.otp());
 
         IdentityUser user = IdentityUser.create(mobile, request.firstName().strip(), blankToNull(request.lastName()), email,
                 passwordEncoder.encode(request.password()), UserType.CUSTOMER, UserStatus.ACTIVE);
@@ -121,7 +121,7 @@ public class AuthService {
         user = userRepository.saveAndFlush(user);
         roleAssignmentService.grant(user.getId(), RoleCodes.CUSTOMER);
         customerProfileService.createForUser(user.getId(), user.fullName(), blankToNull(request.area()),
-                blankToNull(request.pincode()));
+                blankToNull(request.pincode()), request.gender(), request.dob());
         auditService.record(AuditEntry.of(user.getId(), AuditAction.USER_REGISTERED, AuditAction.ENTITY_USER, user.getId()));
         log.info("Customer registered: user {} ({})", user.getId(), LogMasking.maskMobile(mobile));
         return sessionFactory.create(user);

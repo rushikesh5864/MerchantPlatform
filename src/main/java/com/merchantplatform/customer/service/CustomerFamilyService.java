@@ -110,7 +110,7 @@ public class CustomerFamilyService {
         setName(user, request.name());
         user.setMobileNumber(mobile);
         user.setEmail(email);
-        user.setGender(AuthService.blankToNull(request.gender()));
+        //user.setGender(AuthService.blankToNull(request.gender()));
         member.setRelationship(request.relation());
         customerProfileService.syncName(user.getId(), user.fullName());
 
@@ -163,7 +163,7 @@ public class CustomerFamilyService {
 
         IdentityUser user = userRepository.saveAndFlush(IdentityUser.create(
                 mobile, parts[0], parts[1], email, null,
-                UserType.CUSTOMER, UserStatus.ACTIVE, gender, null));
+                UserType.CUSTOMER, UserStatus.ACTIVE));
 
         roleAssignmentService.grant(user.getId(), RoleCodes.CUSTOMER);
         customerProfileService.createForUser(user.getId(), name, null, null, null, gender);

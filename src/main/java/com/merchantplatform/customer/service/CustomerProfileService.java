@@ -31,8 +31,8 @@ public class CustomerProfileService {
      * {@code customer_code} remains the final guard against a (very unlikely) concurrent duplicate.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Customer createForUser(Long userId, String name, String area, String pincode) {
-        return repository.save(Customer.create(userId, name, uniqueCode(), area, pincode));
+    public Customer createForUser(Long userId, String name, String area, String pincode, String dob, String gender) {
+        return repository.save(Customer.create(userId, name, uniqueCode(), area, pincode, dob, gender));
     }
 
     /** Keeps {@code customers.name} in step with the identity profile (the display name merchants see). */
