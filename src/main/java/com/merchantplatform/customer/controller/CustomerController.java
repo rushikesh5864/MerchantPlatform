@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import com.merchantplatform.common.constants.ApiPaths;
 import com.merchantplatform.common.response.ApiResponse;
 import com.merchantplatform.customer.service.CustomerFamilyService;
-
+import com.merchantplatform.customer.service.CustomerService;
 import java.util.List;
 
 //@Tag(name = "Customer Management")
@@ -52,10 +52,12 @@ public class CustomerController {
 
     private final CustomerFamilyService familyService;
     private final CustomerMerchantService customerMerchantService;
+    private final CustomerService customerService;
 
-    public CustomerController(CustomerFamilyService familyService,CustomerMerchantService customerMerchantService) {
+    public CustomerController(CustomerFamilyService familyService,CustomerMerchantService customerMerchantService,CustomerService customerService) {
         this.familyService = familyService;
         this.customerMerchantService = customerMerchantService;
+        this.customerService = customerService;
     }
 
     // CHANGED: family ID is explicit; request can contain multiple members.
@@ -95,5 +97,12 @@ public class CustomerController {
             @RequestParam("cust_family_id") Long customerFamilyId) {
         return ResponseEntity.ok(ApiResponse.success(
                 customerMerchantService.getWalletAccountsDetails(customerFamilyId)));
+    }
+
+    @Operation(summary = "Search customers by name or phone number")
+    @GetMapping("/search")
+    public ResponseEntity<ApiResponse<List<CustomerSearchResponse>>> searchCustomers(
+            @RequestParam String search) {
+        return ResponseEntity.ok(ApiResponse.success(customerService.searchCustomers(search)));
     }
 }
