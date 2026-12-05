@@ -33,4 +33,20 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
     List<CustomerMerchantResponse> findMerchantAccountsByCustomerId(
             @Param("customerId") Long customerId);
 
+    @Query(value = """
+        SELECT
+            c.name AS name,
+            c.customer_code AS customerCode,
+            c.gender AS gender,
+            c.dob AS dob,
+            c.status AS status,
+            u.mobile_number AS mobileNumber
+        FROM app.customers c
+        JOIN app.identity_users u ON c.user_id = u.id
+        WHERE
+            LOWER(c.name) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR u.mobile_number LIKE CONCAT('%', :search, '%')
+        """, nativeQuery = true)
+    List<Object[]> searchCustomers(@Param("search") String search);
+
 }
