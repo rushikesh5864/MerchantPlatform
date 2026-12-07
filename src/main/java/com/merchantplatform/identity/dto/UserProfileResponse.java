@@ -23,7 +23,7 @@ public record UserProfileResponse(
         String status,
         List<String> roles,
         String customerCode,
-//        List<MerchantMembershipResponse> merchantMemberships,
+        List<MerchantMembershipResponse> merchantMemberships,
         Instant lastLoginAt,
         Instant createdAt) {
 }

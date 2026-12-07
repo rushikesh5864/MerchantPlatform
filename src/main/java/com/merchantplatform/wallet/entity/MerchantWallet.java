@@ -67,4 +67,18 @@ public class MerchantWallet {
         wallet.status = "ACTIVE";
         return wallet;
     }
+
+    public void credit(BigDecimal amount) {
+        totalSales = totalSales.add(amount);
+        walletBalance = totalSales;
+    }
+
+    public void creditWalletBalance(BigDecimal amount) {
+        walletBalance = walletBalance.add(amount);
+    }
+
+    public void recordCustomerSale(BigDecimal amount) {
+        totalSales = totalSales.add(amount);
+        walletBalance = walletBalance.subtract(amount);
+    }
 }

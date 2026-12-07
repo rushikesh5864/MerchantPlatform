@@ -1,229 +1,92 @@
-# Merchant Platform MVP — Backend
 
-Spring Boot 4.2.0 · Java 17+ · PostgreSQL (frozen schema `app`) · Maven
+Implement merchant-wise customer wallet management in this repository. First inspect the project and its current database schema thoroughly; then explain your findings and implementation plan before making code changes. After that, implement and test the feature end to end.
 
-**Status: project setup and the complete authentication system (customers, merchant owners, staff) implemented.**
-Customer–merchant association, families and wallets follow in later phases.
+## Required behavior
 
-## Quick start on Windows (Java 17, local PostgreSQL, no Docker)
+- A merchant can have many customers, and a customer can be associated with many merchants.
+- Each merchant/customer pair can have only one relationship and exactly one customer wallet.
+- A merchant may top up a customer who has not previously been associated with that merchant. The first top-up must create or reuse the relationship and create or reuse that pair’s wallet. Later top-ups must use the same wallet.
+- A successful top-up **credits both** the customer wallet balance and the merchant wallet balance. **Do not debit the merchant.**
+- Record a customer-side `CREDIT` transaction and a merchant-side `CREDIT` transaction for each top-up. Link the two records with the same transaction number or the repository’s established equivalent.
+- Do not increment `merchant_wallets.total_sales` for a wallet top-up. It is not a sale.
+- Apply the association, wallet creation/reuse, both balance updates, and both transaction records atomically. If any step fails, roll back all changes.
+- Prevent duplicate relationships and wallets even when top-ups happen concurrently.
 
-Run these from the project folder in PowerShell. If scripts are blocked, run once:
-`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+## Inspect before editing
 
-```powershell
-# 1. Build and run ALL tests (unit + integration). Creates/refreshes the database merchant_platform_test.
-.\scripts\test.ps1 -PgPassword <your-postgres-password>
+1. Map the source packages, API conventions, authentication/authorization model, merchant/customer registration flows, wallet code, test setup, and relevant documentation.
+2. Inspect the authoritative schema and relevant table definitions, keys, constraints, indexes, and transaction types. Check existing worktree changes and preserve them.
+3. Confirm the current database model before relying on these facts:
+    - `customers` is a profile associated with an identity user.
+    - `customer_merchant_customers` represents merchant/customer relationships.
+    - `customer_wallet_accounts` represents per-merchant customer wallets.
+    - `customer_wallet_transactions` and `merchant_wallet_transactions` are the transaction ledgers.
+    - `merchant_wallets` is the merchant wallet.
+    - Existing pairwise unique constraints may already enforce one relationship and one customer wallet per pair.
+    - `customer_merchant_customers.user_id` and `customer_wallet_accounts.customer_id` may refer to `identity_users.id`, not `customers.id`. Verify this and use the established IDs consistently; do not make an unnecessary key migration.
+4. Explain the existing architecture, exact tables/relationships to reuse or change, proposed API actions, transaction sequence, schema changes, and tests. Do not create duplicate tables if existing ones meet the requirements.
 
-# 2. Start the application on http://localhost:8080 (prepares merchant_platform if needed)
-.\scripts\run-local.ps1 -PgPassword <your-postgres-password> -SetupDatabase -AdminMobile 9000000001 -AdminPassword Admin12345
+## Database and implementation constraints
 
-# 3. In a second PowerShell window: end-to-end check of customer, merchant and staff flows
-.\scripts\smoke-test.ps1 -AdminMobile 9000000001 -AdminPassword Admin12345
+- Follow the project’s schema-management approach. If Hibernate is configured to validate only and the repository has no migration framework, do not introduce one. Locate the authoritative schema source and provide the necessary additive SQL/schema updates using existing project conventions. Update the integration-test schema as needed. Do not assume the test schema is the production schema.
+- If merchant transaction history lacks before/after balance snapshots, add them and suitable non-negative constraints only if appropriate to the existing model, then update the mapping and schema consistently.
+- Reuse the repository’s entities, repositories, transaction boundaries, exception types, response envelope, logging/audit conventions, and API documentation style.
+- Require an active customer profile for the identity being topped up. Follow existing merchant authorization rules: verify the caller’s active membership and required role permission for the specified merchant, and require the merchant to be active.
+- Reuse the existing merchant wallet lifecycle. Do not silently invent balances or create duplicate merchant wallets.
+- Use database uniqueness as the final guard against duplicate pair creation. Handle concurrent first top-ups safely; do not convert an arbitrary database failure into a success response.
+- Validate the amount as positive and within the existing database precision. Preserve currency and status rules.
+- Follow existing transaction-type and payment-method conventions. Merchant and customer top-up records must both clearly represent credits.
+- Keep the change focused. Preserve unrelated and pre-existing worktree edits; do not revert or overwrite them.
+
+## Transaction flow to implement
+
+Within one database transaction:
+
+1. Validate merchant ID, caller permissions, merchant status, customer identity/profile/status, and positive top-up amount.
+2. Find or create the merchant/customer relationship, with no duplicate pair.
+3. Find or create the customer wallet for exactly `(merchant_id, customer_user_id)`, with no duplicate pair. A wallet for another merchant must not be reused.
+4. Lock/update the relevant wallet rows as needed to avoid lost balance updates.
+5. Increase the customer wallet balance by the top-up amount.
+6. Increase `merchant_wallets.wallet_balance` by the same amount. Do not debit it and do not change `total_sales`.
+7. Insert a customer `CREDIT` transaction and a merchant `CREDIT` transaction with the same transaction identifier, positive amount, actor, and before/after balances where supported.
+8. Return the repository-standard response containing useful transaction and wallet details without exposing unrelated customers or merchants.
+
+Add or update merchant customer-management actions consistent with existing route conventions. At minimum support topping up a customer by the appropriate customer identifier; add explicit association/list actions if the project’s API design calls for them. The first top-up must still create the association automatically.
+
+## Customer wallet top-ups
+
+An active merchant owner, manager, or cashier with the `WALLET_CREDIT` permission can credit a customer with:
+
+```http
+POST /api/v1/merchants/{merchantId}/customers/{customerUserId}/wallet/top-ups
+Authorization: Bearer <access-token>
+Content-Type: application/json
+Idempotency-Key: 6d582a93-05a0-4abd-8056-cf37bcd2060e
+
+{"amount": 25.00, "promotionalBonus": 5.00, "paymentMethod": "CASH"}
 ```
 
-- `test.ps1 -UnitOnly` runs only the unit tests (no database).
-- Without `-PgPassword` the scripts use `PGPASSWORD` or ask for it once.
-- `setup-database.ps1` never drops a database unless it ends in `_test` (or `-Force` is given), and never
-  reloads an existing `app` schema.
-- Manual testing: open `http://localhost:8080/swagger-ui.html`, call `/api/v1/auth/otp/request` (the OTP is in
-  `devOtp`), register, copy `accessToken` into **Authorize**.
-- Test reports: `target\surefire-reports` (unit) and `target\failsafe-reports` (integration).
+`Idempotency-Key` is required and must be a UUID. Reuse the same key when retrying the same request: the API replays the original response without crediting again. Reusing the key with a different merchant/customer or top-up amount, bonus, or payment method returns `409 Conflict`. `paymentMethod` accepts `CASH` or `UPI`; `amount` must be positive and `promotionalBonus` is optional, non-negative, and defaults to zero. Both amounts must fit `numeric(19,4)`. The first top-up creates the merchant/customer association and that pair’s wallet. Each top-up credits both wallet balances by `amount + promotionalBonus` and leaves merchant `total_sales` unchanged. The actual amount and any non-zero promotional bonus are recorded as separate customer and merchant ledger entries with transaction types `CUSTOMER_WALLET_TOP_UP` and `CUSTOMER_WALLET_PROMOTIONAL_BONUS`; each mirrored pair shares a transaction number, while the actual and bonus numbers differ. Top-up transaction numbers include the merchant ID, customer user ID, UTC timestamp, and a UUID uniqueness suffix. Bonus entries reference the actual transaction number. Both actual top-up and promotional bonus entries expire one calendar year after their respective creation timestamps. All entries retain their own `created_at` timestamp. The API response uses the standard `ApiResponse` envelope.
 
-## Prerequisites
+The application still validates rather than creates schema objects. Apply `database/schema-updates/001_customer_wallet_top_up.sql` through `008_merchant_wallet_top_up_idempotency.sql` once to an existing deployment before upgrading the application. Update `002` adds unique pair indexes required for concurrent create-or-reuse operations; it stops if duplicate pairs already exist so they can be resolved explicitly. Update `003` restores the wallet ID sequence default and advances the sequence past existing IDs. Update `001` adds nullable merchant-ledger balance snapshots and non-negative checks while preserving existing ledger rows. Update `006` adds transaction reference and expiry columns and widens transaction type columns; existing rows remain with null references/expiry. Update `007` increases transaction number and reference column lengths to support timestamp/ID-based top-up numbers and their UUID uniqueness suffix. Update `008` adds merchant-ledger idempotency keys and a unique actor/key index. The checked-in `src/test/resources/db/merchant_platform_schema.sql` is separately updated for integration tests and is not the production schema.
 
-| Tool | Version |
-| --- | --- |
-| JDK | 17 or newer |
-| Maven | 3.9+ |
-| PostgreSQL | 18 (the schema dump was taken from 18.7) |
-| Docker | Not needed: integration tests can use your local PostgreSQL |
+## Customer wallet transfers
 
-## Database setup
+An authenticated customer with the `WALLET_PAY` permission can transfer funds from that customer's wallet for the specified merchant:
 
-The schema is frozen. The application **never** creates or alters database objects:
+```http
+POST /api/v1/me/wallet/merchants/{merchantId}/transfers
+Authorization: Bearer <customer-access-token>
+Idempotency-Key: 6d62a9a9-230c-4c59-8d75-e92c42d52afb
+Content-Type: application/json
 
-- `spring.jpa.hibernate.ddl-auto=validate` — Hibernate only checks mappings.
-- `spring.sql.init.mode=never` — no `schema.sql` / `data.sql` at startup.
-- No Flyway or Liquibase.
-
-1. Load the schema with `psql` (the dump contains psql-only `\restrict` lines):
-
-   ```bash
-   createdb merchant_platform
-   psql -d merchant_platform -v ON_ERROR_STOP=1 -f merchant_platform_mvp_frozen_schema.sql
-   ```
-
-2. Load the reference data. INSERT-only and safe to re-run:
-
-   ```bash
-   psql -d merchant_platform -v ON_ERROR_STOP=1 -f database/seed/001_identity_roles_permissions.sql
-   psql -d merchant_platform -v ON_ERROR_STOP=1 -f database/seed/002_merchant_categories.sql
-   ```
-
-   The application refuses to start if the roles are missing. Edit `002` to the categories you launch with.
-
-3. Optional — first platform administrator: set `ADMIN_BOOTSTRAP_MOBILE` and `ADMIN_BOOTSTRAP_PASSWORD`
-   for one start; the admin is created only if none exists. Remove the variables afterwards.
-
-## Configuration (environment variables)
-
-| Variable | Required | Default | Purpose |
-| --- | --- | --- | --- |
-| `DB_URL` | No | `jdbc:postgresql://localhost:5432/merchant_platform` | JDBC URL |
-| `DB_USERNAME` | No | `postgres` | Database user |
-| `DB_PASSWORD` | No | `1111` (local dev) | Database password |
-| `DB_POOL_SIZE` | No | `10` | Hikari maximum pool size |
-| `SERVER_PORT` | No | `8080` | HTTP port |
-| `JWT_SECRET` | Prod: **yes** | dev key in yml | Base64, ≥ 32 bytes (`openssl rand -base64 48`) |
-| `JWT_EXPIRATION` | No | `PT30M` | Access-token lifetime |
-| `OTP_PEPPER` | Prod: **yes** | dev key in yml | Base64, ≥ 32 bytes; HMAC key for stored OTPs |
-| `OTP_DELIVERY` | No | `DEV_RESPONSE` | `DEV_RESPONSE` returns OTPs in API responses — development only |
-| `MERCHANT_AUTO_APPROVE` | No | `true` | `true`: new merchants are ACTIVE at once (wallet opened). `false`: PENDING until an admin approves |
-| `OTP_FIXED_CODE` | No | `1234` | Development only: every OTP is this code (4-8 digits). Needs `DEV_RESPONSE`. Empty = random codes |
-| `CORS_ALLOWED_ORIGINS` | No | empty | Comma-separated browser origins |
-| `ADMIN_BOOTSTRAP_MOBILE` / `_PASSWORD` / `_NAME` | No | `9000000001` / `Admin12345` | First admin, created only if none exists |
-
-`application.yml` holds a local-development default for every value, so the app runs as-is (also straight from
-IntelliJ). **For any shared or production deployment override `DB_PASSWORD`, `JWT_SECRET`, `OTP_PEPPER`,
-`OTP_DELIVERY=DISABLED`, `OTP_FIXED_CODE=` (empty) and the admin bootstrap values.** See `.env.example`.
-
-> **OTP delivery:** no SMS provider has been chosen yet. The development default `DEV_RESPONSE` with
-> `OTP_FIXED_CODE=1234` makes every OTP `1234`. With `OTP_DELIVERY=DISABLED` registration and password reset
-> cannot be completed until an SMS channel is added.
-
-## Build, test and run
-
-```bash
-mvn clean verify          # compile, unit tests (*Test), PostgreSQL integration tests (*IT)
-mvn spring-boot:run
+{"amount": 25.00, "currency": "INR"}
 ```
 
-Windows PowerShell:
+The customer identity is taken from the authenticated principal. `Idempotency-Key` must be a UUID and is unique per customer; retry with the same key and request to receive the original result. Reusing the key for another merchant, amount, or currency returns a conflict. Transfers require an active customer/profile, merchant, and both wallets, and the currency must match. A successful transfer requires sufficient customer and merchant wallet balances, debits the amount from both wallets, and adds it to `merchant_wallets.total_sales`. It records paired customer `DEBIT` and merchant `CREDIT` entries with the same transaction number and `WALLET` as the merchant-ledger payment method. Transaction numbers use the same merchant/customer/timestamp/UUID format as top-ups. `GET /api/v1/me/wallet/transfers/{transactionNumber}` returns details only to the customer who initiated the transfer.
 
-```powershell
-$env:DB_USERNAME="postgres"; $env:DB_PASSWORD="<password>"
-$env:JWT_SECRET="<base64>"; $env:OTP_PEPPER="<base64>"; $env:OTP_DELIVERY="DEV_RESPONSE"
-mvn spring-boot:run
-```
+## Wallet transaction history
 
-- Health: `GET http://localhost:8080/actuator/health`
-- Swagger UI: `http://localhost:8080/swagger-ui.html` (use **Authorize** with the access token)
-- OpenAPI JSON: `http://localhost:8080/v3/api-docs`
+Authenticated customers with `WALLET_VIEW_OWN` can retrieve their history from `GET /api/v1/me/wallet/transactions`. Active merchant members with `CUSTOMER_VIEW` can retrieve that merchant's ledger from `GET /api/v1/merchants/{merchantId}/wallet/transactions`. Both endpoints read their respective wallet transaction tables and paginate in the database, ordered newest first (transaction timestamp, then ledger ID). Optional query parameters are `page` (zero-based, default `0`), `size` (default `20`, maximum `100`), `transactionType`, `status`, `fromDate`, and `toDate`. Dates use ISO-8601 timestamps; the range endpoints are inclusive. `transactionType` matches either the ledger direction (for example `CREDIT`/`DEBIT`) or the transaction reference type (for example `CUSTOMER_WALLET_TOP_UP`). Responses use the standard `ApiResponse` envelope and `PageResponse` pagination metadata; merchant rows include customer name, identity ID, and mobile number when the ledger can be linked to a customer wallet.
 
-## Authentication API
-
-One login account per mobile number. The same person can be a customer, a merchant owner and staff at
-other merchants; the login response lists their roles and merchant memberships so the client opens the
-right app. Portal-specific logins refuse accounts without that access (403).
-
-### Part 1 — Customers
-
-| Method | Path | Auth | Purpose |
-| --- | --- | --- | --- |
-| POST | `/api/v1/auth/otp/request` | Public | OTP: `REGISTER`, `RESET_PASSWORD` (5/hour/number) |
-| POST | `/api/v1/auth/register/customer` | Public | Register with mobile + OTP + password → token (201) |
-| POST | `/api/v1/auth/login/customer` | Public | Customer app login (needs CUSTOMER role) |
-| POST | `/api/v1/auth/login` | Public | Generic login (any active account) |
-| POST | `/api/v1/auth/password/reset` | Public | Reset password with OTP |
-| POST | `/api/v1/auth/logout` | Bearer | Audited; client discards the token |
-| GET / PATCH | `/api/v1/me` | Bearer | Own profile, roles, customer code, merchant memberships |
-| PUT | `/api/v1/me/password` | Bearer | Change password |
-
-### Part 2 — Merchant owners
-
-| Method | Path | Auth | Purpose |
-| --- | --- | --- | --- |
-| GET | `/api/v1/merchant-categories` | Public | Category codes for registration |
-| POST | `/api/v1/auth/register/merchant` | Public | New owner (OTP `REGISTER`) + business (+ optional address) → token; creates wallet and merchant QR code; merchant `PENDING` |
-| POST | `/api/v1/me/merchants` | Bearer | Existing user (e.g. a customer) registers a business; `PENDING` |
-| POST | `/api/v1/auth/login/merchant` | Public | Owner portal login (works while `PENDING`, to see status) |
-| GET | `/api/v1/merchants/{merchantId}` | Bearer, member | Merchant details; non-members get 404 |
-| GET | `/api/v1/admin/merchants?status=PENDING` | `MERCHANT_APPROVE` | Review queue |
-| PATCH | `/api/v1/admin/merchants/{merchantId}/status` | `MERCHANT_APPROVE` | `ACTIVE` (approve/reactivate), `REJECTED`, `SUSPENDED`; activation ensures `merchant_wallets` exists |
-
-Both registration routes create an active INR wallet and a merchant QR-code record in the same transaction. The QR
-record stores the merchant code as its scannable payload; the schema stores this as text, not a rendered image.
-
-Lifecycle: `PENDING → ACTIVE | REJECTED`, `ACTIVE ⇄ SUSPENDED`. `REJECTED` is final.
-
-### Part 3 — Staff
-
-| Method | Path | Auth | Purpose |
-| --- | --- | --- | --- |
-| POST | `/api/v1/merchants/{merchantId}/staff` | Owner (`STAFF_MANAGE`), merchant `ACTIVE` | Create active staff login with mobile + four-digit PIN; role defaults to `MERCHANT_CASHIER` |
-| GET | `/api/v1/merchants/{merchantId}/staff[?status=]` | Owner | Paged staff list with membership and account status |
-| GET / PATCH | `/api/v1/merchants/{merchantId}/staff/{staffId}` | Owner | Change role or remove access (`INACTIVE`) |
-| GET | `/api/v1/me/staff-memberships` | Bearer | My memberships and pending invitations |
-| POST | `/api/v1/me/staff-memberships/{id}/accept` · `/decline` | Bearer | Existing account accepts/declines an invitation |
-| POST | `/api/v1/auth/login/staff` | Public | Staff app login with `mobileNumber` + `pin` (also accepts `password` for existing accounts) |
-
-Staff onboarding:
-
-- **New number:** the owner supplies staff details and a four-digit PIN. The API creates an `ACTIVE`
-  `identity_users` account and `merchant_staff` membership in one transaction. The PIN is BCrypt-hashed in
-  `identity_users.password_hash` and is never returned; staff can log in immediately.
-- **Existing account** (e.g. a customer): the API does not replace that account's credentials. The membership
-  stays `PENDING` until the account owner accepts the invitation; their existing password remains unchanged.
-- Example request (role is optional and defaults to `MERCHANT_CASHIER`):
-
-  ```json
-  {
-    "firstName": "Rahul",
-    "lastName": "Patil",
-    "mobileNumber": "9876543210",
-    "email": "rahul@example.com",
-    "pin": "1234"
-  }
-  ```
-- **Removal:** `PATCH … {"status":"INACTIVE"}` takes effect on the next request, even with a valid token.
-  Rows are kept (never deleted) so collections stay attributable. To restore access, add the person again.
-- Roles: owner = all merchant permissions; manager = customers, credits, all transactions/collections;
-  cashier = view customers, credit wallets, own collections. Only the owner manages staff.
-
-## Security design
-
-- **Passwords:** BCrypt (cost 12); 8–64 characters with a letter and a digit. Never logged or returned.
-- **OTP:** 6 digits, valid 5 minutes, 5 attempts, stored as HMAC-SHA256 bound to purpose and mobile number.
-- **Mobile numbers:** normalised to E.164; 10-digit numbers get `+91` (`app.phone.default-country-code`).
-- **JWT:** HS256, 30-minute lifetime, claims are ids only (`sub`, `user_type`, `iss`, `iat`, `exp`, `jti`).
-  Status, roles and permissions are re-read from the database on every request, so deactivating a user
-  blocks their existing tokens immediately. Server-side revocation of an individual token is not possible
-  (no token table in the frozen schema).
-- **Login protection:** 5 failures in 15 minutes per number → 429 (in memory, per instance). Wrong password
-  and unknown number return the same 401.
-- **Errors:** 401 / 403 / 429 and all others use the standard `ApiResponse` envelope.
-- **Audit (`audit_logs`):** registration, login success/failure/inactive, logout, profile change (field names
-  only), password change and reset, admin bootstrap — with IP and user agent, never secrets.
-
-## Tests
-
-| Test | Checks |
-| --- | --- |
-| `GlobalExceptionHandlerTest` | Every error maps to the envelope with the right status; nothing internal leaks |
-| `JwtTokenServiceTest` | Claims contain ids only; expired, tampered and foreign-issuer tokens are rejected; weak secrets fail fast |
-| `LoginAttemptLimiterTest`, `MobileNumberNormalizerTest`, `OtpHasherTest`, `CustomerCodeGeneratorTest`, `RequestMetadataTest`, `RequestLoggingFilterTest`, `LogMaskingTest` | Building blocks |
-| `ApplicationStartupIT` | Starts against PostgreSQL 18 (dump + seed), health/docs public, everything else 401, schema fingerprint unchanged |
-| `MerchantAuthIT` | Owner registration (new and existing user), PENDING state, owner membership, address, portal rules, unknown category, member-only details, admin approval lifecycle and single ledger creation, admin-only access |
-| `StaffAuthIT` | Create active staff with PIN, staff-portal-only login, cashier/manager cannot manage staff, cross-merchant isolation, immediate loss of access, existing-account invitation accept/decline, no accepting others' invitations, duplicates, owner row protected, re-invite |
-| `AuthFlowIT` | Registration, duplicate mobile, OTP lockout and rate limit, OTP stored hashed, login formats, same 401 for wrong password/unknown number, 429 after failures, inactive user (login 403, token 401), invalid token, profile update + audit, password change/reset, schema unchanged |
-
-Integration tests use the database in `TEST_DB_URL` (+ `TEST_DB_USERNAME`, `TEST_DB_PASSWORD`) when set —
-`scripts/test.ps1` sets these — otherwise a Docker PostgreSQL 18 container; with neither they are skipped.
-
-When the final schema file is supplied, replace `src/test/resources/db/merchant_platform_schema.sql` with it.
-
-## Package layout
-
-```
-com.merchantplatform
-├─ MerchantPlatformApplication
-├─ config        ApplicationConfig (UTC Clock), OpenApiConfig, SecurityConfig
-├─ security      JWT service, authenticated user, entry point / access-denied JSON, login limiter
-├─ identity      users, roles, permissions, OTP — entities, repositories, services, controllers
-├─ customer      customer profile entity + service (management APIs in a later phase)
-├─ merchant      merchants, categories, addresses, staff — registration, access checks, admin review
-├─ wallet        merchant ledger header (opened on approval)
-├─ audit         audit log entity + service
-└─ common        responses, exceptions, enums, logging, utilities
-database/seed    INSERT-only reference data, run by operators (also loaded by the integration tests)
-```
+Apply `database/schema-updates/004_customer_wallet_transfer_idempotency.sql` and `database/schema-updates/005_wallet_transaction_status.sql` to an existing deployment before upgrading for this feature. Update `004` adds a nullable UUID idempotency key and a partial unique index on customer/key. Update `005` adds a successful status to both existing ledgers and backfills existing completed entries as `SUCCESS`. The test schema is maintained separately and does not represent the production schema.

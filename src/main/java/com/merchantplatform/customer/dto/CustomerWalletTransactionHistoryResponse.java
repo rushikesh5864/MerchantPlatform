@@ -1,0 +1,17 @@
+package com.merchantplatform.customer.dto;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+public record CustomerWalletTransactionHistoryResponse(
+        String transactionNumber,
+        String transactionType,
+        String referenceType,
+        BigDecimal amount,
+        String status,
+        Instant transactionDate,
+        String description,
+        String transactionReferenceNumber,
+        Long merchantId,
+        String merchantName) {
+}
