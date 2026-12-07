@@ -2,26 +2,18 @@ package com.merchantplatform.merchant.controller;
 
 import java.util.List;
 
+import com.merchantplatform.merchant.dto.*;
 import jakarta.validation.Valid;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
+import org.springframework.web.bind.annotation.*;
 import com.merchantplatform.common.constants.ApiPaths;
 import com.merchantplatform.common.response.ApiResponse;
-import com.merchantplatform.merchant.dto.BusinessDetailsRequest;
-import com.merchantplatform.merchant.dto.CategoryResponse;
-import com.merchantplatform.merchant.dto.MerchantResponse;
 import com.merchantplatform.merchant.service.MerchantQueryService;
 import com.merchantplatform.merchant.service.MerchantRegistrationService;
 import com.merchantplatform.security.SecurityUtils;
@@ -59,4 +51,21 @@ public class MerchantController {
     public ResponseEntity<ApiResponse<MerchantResponse>> get(@PathVariable Long merchantId) {
         return ResponseEntity.ok(ApiResponse.success(queryService.getForMember(merchantId)));
     }
+
+    @Operation(summary = "Search merchants by name or phone number")
+    @GetMapping("/search")
+    public ResponseEntity<ApiResponse<Page<MerchantSearchResponse>>> searchMerchants(
+            @RequestParam String search,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(ApiResponse.success(registrationService.searchMerchants(search, page, size)));
+    }
+
+    @Operation(summary = "Fetch all merchants details with pagination")
+    @GetMapping("/all-merchants")
+    public ResponseEntity<ApiResponse<Page<MerchantDetailsDto>>> getAllMerchantDetails(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(ApiResponse.success(
+                        registrationService.getAllMerchantDetails(page, size)));
+    }
+
 }
