@@ -1,7 +1,9 @@
 package com.merchantplatform.merchant.repository;
 
+import java.util.List;
 import java.util.Optional;
 
+import com.merchantplatform.merchant.dto.MerchantSearchProjection;
 import jakarta.persistence.LockModeType;
 
 import org.springframework.data.domain.Page;
@@ -24,4 +26,34 @@ public interface MerchantRepository extends JpaRepository<Merchant, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Merchant m where m.id = :id")
     Optional<Merchant> findByIdForUpdate(@Param("id") Long id);
+
+    @Query(
+            value = """
+            SELECT m.merchant_code AS merchantCode,
+                   m.business_name AS businessName,
+                   m.business_description AS businessDescription,
+                   m.mobile_number AS mobileNumber,
+                   m.status AS status
+            FROM app.merchants m
+            WHERE LOWER(m.business_name) LIKE LOWER(CONCAT('%', :search, '%'))
+               OR m.merchant_code LIKE CONCAT('%', :search, '%')
+               OR m.mobile_number LIKE CONCAT('%', :search, '%')
+               OR LOWER(m.business_description) LIKE LOWER(CONCAT('%', :search, '%'))
+               OR m.status LIKE CONCAT('%', :search, '%')
+            ORDER BY m.business_name, m.id
+            """,
+            countQuery = """
+            SELECT COUNT(*)
+            FROM app.merchants m
+            WHERE LOWER(m.business_name) LIKE LOWER(CONCAT('%', :search, '%'))
+               OR m.merchant_code LIKE CONCAT('%', :search, '%')
+               OR m.mobile_number LIKE CONCAT('%', :search, '%')
+               OR LOWER(m.business_description) LIKE LOWER(CONCAT('%', :search, '%'))
+               OR m.status LIKE CONCAT('%', :search, '%')
+            """,
+            nativeQuery = true)
+    Page<MerchantSearchProjection> searchMerchants(
+            @Param("search") String search,
+            Pageable pageable);
+
 }

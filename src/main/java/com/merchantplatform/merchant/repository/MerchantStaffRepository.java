@@ -70,4 +70,26 @@ public interface MerchantStaffRepository extends JpaRepository<MerchantStaff, Lo
                and ms.merchantId = :merchantId
             """)
     Optional<StaffView> findStaffView(@Param("merchantId") Long merchantId, @Param("staffId") Long staffId);
+
+
+    @Query(value = """
+        SELECT
+             u.mobile_number mobileNumber,
+             CONCAT(u.first_name, ' ', u.last_name) AS name,
+             u.dob as dob, 
+             u.gender as gender, 
+             ms.merchant_id as merchantId,
+             ms.status as status, 
+             ms.role as role            
+        FROM app.merchant_staff ms
+        JOIN app.identity_users u ON u.id = ms.user_id
+        WHERE
+            ms.merchant_id = :merchantId
+            AND (LOWER(CONCAT(u.first_name, ' ', u.last_name))
+                 LIKE LOWER(CONCAT('%', :search, '%'))
+                 OR LOWER(u.first_name) LIKE LOWER(CONCAT('%', :search, '%'))
+                 OR LOWER(u.last_name) LIKE LOWER(CONCAT('%', :search, '%'))
+                 OR u.mobile_number LIKE CONCAT('%', :search, '%'))
+        """, nativeQuery = true)
+    List<Object[]> searchStaff(@Param("search") String search, @Param("merchantId") Long merchantId);
 }

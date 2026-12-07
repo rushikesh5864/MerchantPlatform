@@ -1,7 +1,11 @@
 package com.merchantplatform.merchant.service;
 
+import com.merchantplatform.merchant.dto.*;
 import lombok.extern.slf4j.Slf4j;
-
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,11 +30,6 @@ import com.merchantplatform.identity.service.MobileNumberNormalizer;
 import com.merchantplatform.identity.service.OtpService;
 import com.merchantplatform.identity.service.RoleAssignmentService;
 import com.merchantplatform.merchant.config.MerchantProperties;
-import com.merchantplatform.merchant.dto.AddressRequest;
-import com.merchantplatform.merchant.dto.BusinessDetailsRequest;
-import com.merchantplatform.merchant.dto.MerchantRegistrationRequest;
-import com.merchantplatform.merchant.dto.MerchantRegistrationResponse;
-import com.merchantplatform.merchant.dto.MerchantResponse;
 import com.merchantplatform.merchant.entity.Merchant;
 import com.merchantplatform.merchant.entity.MerchantAddress;
 import com.merchantplatform.merchant.entity.MerchantCategory;
@@ -43,6 +42,8 @@ import com.merchantplatform.merchant.repository.MerchantRepository;
 import com.merchantplatform.merchant.repository.MerchantStaffRepository;
 import com.merchantplatform.qr.service.MerchantQrCodeService;
 import com.merchantplatform.wallet.service.MerchantWalletService;
+
+import java.util.List;
 
 /**
  * Merchant registration creates the merchant's wallet and QR code in the registration transaction. With
@@ -183,5 +184,42 @@ public class MerchantRegistrationService {
             }
         }
         throw new IllegalStateException("Could not generate a unique merchant code");
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MerchantSearchResponse> searchMerchants(String search, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+
+        return merchantRepository.searchMerchants(search, pageable)
+                .map(row -> new MerchantSearchResponse(
+                        row.getMerchantCode(),
+                        row.getBusinessName(),
+                        row.getBusinessDescription(),
+                        row.getMobileNumber(),
+                        row.getStatus()));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MerchantDetailsDto> getAllMerchantDetails(int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
+        return merchantRepository.findAll(pageable)
+                .map(this::toMerchantResponse);
+    }
+
+    private MerchantDetailsDto toMerchantResponse(Merchant merchant) {
+
+        MerchantDetailsDto response = new MerchantDetailsDto();
+
+        response.setMerchantCode(merchant.getMerchantCode());
+        response.setBusinessName(merchant.getBusinessName());
+        response.setBusinessDescription(merchant.getBusinessDescription());
+        response.setMobileNumber(merchant.getMobileNumber());
+        response.setEmail(merchant.getEmail());
+        response.setStatus(merchant.getStatus());
+        response.setId(merchant.getId());
+        response.setCategoryId(merchant.getCategoryId());
+        response.setOwnerUserId(merchant.getOwnerUserId());
+
+        return response;
     }
 }

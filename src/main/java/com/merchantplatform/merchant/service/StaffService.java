@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import com.merchantplatform.customer.dto.CustomerSearchResponse;
+import com.merchantplatform.merchant.dto.*;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.data.domain.PageRequest;
@@ -29,10 +31,6 @@ import com.merchantplatform.identity.repository.IdentityUserRepository;
 import com.merchantplatform.identity.service.AuthService;
 import com.merchantplatform.identity.service.MobileNumberNormalizer;
 import com.merchantplatform.identity.service.RoleAssignmentService;
-import com.merchantplatform.merchant.dto.MerchantMembershipResponse;
-import com.merchantplatform.merchant.dto.StaffCreateRequest;
-import com.merchantplatform.merchant.dto.StaffResponse;
-import com.merchantplatform.merchant.dto.StaffUpdateRequest;
 import com.merchantplatform.merchant.entity.MerchantStaff;
 import com.merchantplatform.merchant.enums.StaffStatus;
 import com.merchantplatform.merchant.repository.MerchantStaffRepository;
@@ -209,5 +207,24 @@ public class StaffService {
         return staffRepository.findStaffView(merchantId, staffId)
                 .map(StaffResponse::from)
                 .orElseThrow(() -> new ResourceNotFoundException("Staff member not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public List<StaffSearchResponse> searchStaff(String search, Long merchantId) {
+
+        List<Object[]> results =
+                staffRepository.searchStaff(search, merchantId);
+
+        return results.stream()
+                .map(row -> new StaffSearchResponse(
+                        (String) row[0],
+                        (String) row[1],
+                        (String) row[2],
+                        (String) row[3],
+                        (Long) row[4],
+                        (String) row[5],
+                        (String) row[5]
+                ))
+                .toList();
     }
 }
