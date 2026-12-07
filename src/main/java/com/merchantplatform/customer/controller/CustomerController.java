@@ -6,7 +6,7 @@ import jakarta.validation.Valid;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -15,35 +15,6 @@ import com.merchantplatform.common.response.ApiResponse;
 import com.merchantplatform.customer.service.CustomerFamilyService;
 import com.merchantplatform.customer.service.CustomerService;
 import java.util.List;
-
-//@Tag(name = "Customer Management")
-//@RestController
-//@RequestMapping(ApiPaths.API_V1 + "/customers")
-//public class CustomerController {
-//
-//    private final CustomerFamilyService familyService;
-//
-//    public CustomerController(CustomerFamilyService familyService) {
-//        this.familyService = familyService;
-//    }
-//
-//    @Operation(summary = "Add a family member")
-//    @PostMapping("/family-members")
-//    public ResponseEntity<ApiResponse<FamilyMemberResponse>> addFamilyMember(
-//            @Valid @RequestBody FamilyMemberRequest request) {
-//        return ResponseEntity.status(HttpStatus.CREATED).body(
-//                ApiResponse.success("Family member added", familyService.add(request)));
-//    }
-//
-//    @Operation(summary = "Update a family member")
-//    @PutMapping("/family-members/{familyMemberId}")
-//    public ResponseEntity<ApiResponse<FamilyMemberResponse>> updateFamilyMember(
-//            @PathVariable Long familyMemberId,
-//            @Valid @RequestBody FamilyMemberRequest request) {
-//        return ResponseEntity.ok(ApiResponse.success(
-//                "Family member updated", familyService.update(familyMemberId, request)));
-//    }
-//}
 
 @Tag(name = "Customer Management")
 @RestController
@@ -99,10 +70,11 @@ public class CustomerController {
                 customerMerchantService.getWalletAccountsDetails(customerFamilyId)));
     }
 
-    @Operation(summary = "Search customers by name or phone number")
+    @Operation(summary = "Search all customers by name or phone number")
     @GetMapping("/search")
-    public ResponseEntity<ApiResponse<List<CustomerSearchResponse>>> searchCustomers(
-            @RequestParam String search) {
-        return ResponseEntity.ok(ApiResponse.success(customerService.searchCustomers(search)));
+    public ResponseEntity<ApiResponse<Page<CustomerSearchResponse>>> searchCustomers(
+            @RequestParam String search, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(ApiResponse.success(customerService.searchCustomers(search, page, size)));
     }
 }

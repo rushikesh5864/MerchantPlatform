@@ -6,7 +6,7 @@ import jakarta.validation.Valid;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -76,8 +76,9 @@ public class StaffController {
 
     @Operation(summary = "Search staff by name or phone number agains the merchant's staff")
     @GetMapping("/search")
-    public ResponseEntity<ApiResponse<List<StaffSearchResponse>>> searchStaff(
-            @RequestParam String search, @PathVariable Long merchantId) {
-        return ResponseEntity.ok(ApiResponse.success(staffService.searchStaff(search, merchantId)));
+    public ResponseEntity<ApiResponse<Page<StaffSearchResponse>>> searchStaff(
+            @RequestParam String search, @PathVariable Long merchantId, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(ApiResponse.success(staffService.searchStaff(search, merchantId, page, size)));
     }
 }

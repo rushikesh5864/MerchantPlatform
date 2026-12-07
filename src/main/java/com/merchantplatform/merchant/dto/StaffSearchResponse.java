@@ -8,5 +8,5 @@ public record StaffSearchResponse(
         Long merchantId,
         String status,
         String role
-){
+) {
 }
