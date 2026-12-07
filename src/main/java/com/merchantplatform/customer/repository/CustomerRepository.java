@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 
 import com.merchantplatform.customer.dto.CustomerMerchantResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.merchantplatform.customer.entity.Customer;
@@ -46,7 +48,15 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
         WHERE
             LOWER(c.name) LIKE LOWER(CONCAT('%', :search, '%'))
             OR u.mobile_number LIKE CONCAT('%', :search, '%')
-        """, nativeQuery = true)
-    List<Object[]> searchCustomers(@Param("search") String search);
+        """,
+        countQuery = """
+                SELECT COUNT(*) FROM app.customers c
+                JOIN app.identity_users u ON c.user_id = u.id
+                WHERE
+                    LOWER(c.name) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR u.mobile_number LIKE CONCAT('%', :search, '%')
+            """,
+            nativeQuery = true)
+    Page<Object[]> searchCustomers(@Param("search") String search, Pageable pageable);
 
 }

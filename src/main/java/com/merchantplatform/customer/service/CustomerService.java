@@ -2,6 +2,9 @@ package com.merchantplatform.customer.service;
 
 import com.merchantplatform.customer.dto.CustomerSearchResponse;
 import com.merchantplatform.customer.repository.CustomerRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,23 +21,21 @@ public class CustomerService {
     }
 
     @Transactional(readOnly = true)
-    public List<CustomerSearchResponse> searchCustomers(String search) {
+    public Page<CustomerSearchResponse> searchCustomers(String search, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Object[]> results =
+                customerRepository.searchCustomers(search, pageable);
 
-        List<Object[]> results =
-                customerRepository.searchCustomers(search);
-
-        return results.stream()
-                .map(row -> new CustomerSearchResponse(
-                        (String) row[0],
-                        (String) row[1],
-                        (String) row[2],
+        return results.map(row -> new CustomerSearchResponse(
+                (String) row[0],
+                (String) row[1],
+                (String) row[2],
 //                        row[3] != null
 //                                ? ((Date) row[3]).toLocalDate()
 //                                : null,
-                        (String) row[3],
-                        (String) row[4],
-                        (String) row[5]
-                ))
-                .toList();
+                (String) row[3],
+                (String) row[4],
+                (String) row[5]
+        ));
     }
 }

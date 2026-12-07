@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import com.merchantplatform.merchant.dto.StaffSearchProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -90,6 +91,20 @@ public interface MerchantStaffRepository extends JpaRepository<MerchantStaff, Lo
                  OR LOWER(u.first_name) LIKE LOWER(CONCAT('%', :search, '%'))
                  OR LOWER(u.last_name) LIKE LOWER(CONCAT('%', :search, '%'))
                  OR u.mobile_number LIKE CONCAT('%', :search, '%'))
-        """, nativeQuery = true)
-    List<Object[]> searchStaff(@Param("search") String search, @Param("merchantId") Long merchantId);
+        """,
+            countQuery = """
+                    SELECT COUNT(*)
+                    FROM app.merchant_staff ms
+                    JOIN app.identity_users u ON u.id = ms.user_id
+                    WHERE
+                        ms.merchant_id = :merchantId
+                    AND (LOWER(CONCAT(u.first_name, ' ', u.last_name))
+                    LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(u.first_name) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(u.last_name) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR u.mobile_number LIKE CONCAT('%', :search, '%'))
+                 """,
+            nativeQuery = true)
+    Page<StaffSearchProjection> searchStaff(@Param("search") String search, @Param("merchantId") Long merchantId,
+                                            Pageable pageable);
 }

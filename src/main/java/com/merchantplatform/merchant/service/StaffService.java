@@ -8,8 +8,9 @@ import java.util.Set;
 import com.merchantplatform.customer.dto.CustomerSearchResponse;
 import com.merchantplatform.merchant.dto.*;
 import lombok.extern.slf4j.Slf4j;
-
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -210,21 +211,17 @@ public class StaffService {
     }
 
     @Transactional(readOnly = true)
-    public List<StaffSearchResponse> searchStaff(String search, Long merchantId) {
+    public Page<StaffSearchResponse> searchStaff(String search, Long merchantId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
 
-        List<Object[]> results =
-                staffRepository.searchStaff(search, merchantId);
-
-        return results.stream()
+          return staffRepository.searchStaff(search, merchantId, pageable)
                 .map(row -> new StaffSearchResponse(
-                        (String) row[0],
-                        (String) row[1],
-                        (String) row[2],
-                        (String) row[3],
-                        (Long) row[4],
-                        (String) row[5],
-                        (String) row[5]
-                ))
-                .toList();
+                        row.getMobileNumber(),
+                        row.getName(),
+                        row.getDob(),
+                        row.getGender(),
+                        row.getMerchantId(),
+                        row.getStatus(),
+                        row.getRole()));
     }
 }
