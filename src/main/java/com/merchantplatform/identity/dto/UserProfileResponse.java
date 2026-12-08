@@ -10,6 +10,7 @@ import com.merchantplatform.merchant.dto.MerchantMembershipResponse;
  *
  * @param roles               global roles (CUSTOMER, MERCHANT_USER, PLATFORM_ADMIN)
  * @param customerCode        present when the user has a customer profile
+ * @param profileImageUrl    absolute filesystem path for the user's uploaded profile photo, or {@code null}
 // * @param merchantMemberships ACTIVE and PENDING memberships as owner or staff, with the role at each merchant
  */
 public record UserProfileResponse(

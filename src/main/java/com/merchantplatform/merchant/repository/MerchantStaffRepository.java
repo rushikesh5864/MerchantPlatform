@@ -49,6 +49,7 @@ public interface MerchantStaffRepository extends JpaRepository<MerchantStaff, Lo
               from MerchantStaff ms
               join IdentityUser u on u.id = ms.userId
              where ms.merchantId = :merchantId
+               and ms.role <> 'MERCHANT_OWNER'
                and ms.status in :statuses
                and ms.role <> 'MERCHANT_OWNER'
             """,
@@ -56,6 +57,7 @@ public interface MerchantStaffRepository extends JpaRepository<MerchantStaff, Lo
             select count(ms)
               from MerchantStaff ms
              where ms.merchantId = :merchantId
+               and ms.role <> 'MERCHANT_OWNER'
                and ms.status in :statuses
                and ms.role <> 'MERCHANT_OWNER'
             """)

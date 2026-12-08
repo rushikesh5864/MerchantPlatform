@@ -70,10 +70,6 @@ public class ProfileService {
             user.setEmail(email);
             changed.add("email");
         }
-        if (request.profileImageUrl() != null) {
-            user.setProfileImageUrl(AuthService.blankToNull(request.profileImageUrl()));
-            changed.add("profileImageUrl");
-        }
         if (changed.contains("firstName") || changed.contains("lastName")) {
             customerProfileService.syncName(userId, user.fullName());
         }
