@@ -15,7 +15,30 @@ public interface MerchantWalletRepository extends JpaRepository<MerchantWallet, 
 
     boolean existsByMerchantId(Long merchantId);
 
+    @Query(value = """
+            SELECT wallet.wallet_balance AS "walletBalance",
+                   wallet.total_sales AS "totalSales",
+                   wallet.currency AS "currency",
+                   (SELECT count(*)
+                      FROM app.customer_merchant_customers relationship
+                     WHERE relationship.merchant_id = wallet.merchant_id) AS "totalCustomerCount"
+            FROM app.merchant_wallets wallet
+            WHERE wallet.merchant_id = :merchantId
+            """, nativeQuery = true)
+    Optional<DashboardSummaryRow> findDashboardSummary(@Param("merchantId") Long merchantId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select wallet from MerchantWallet wallet where wallet.merchantId = :merchantId")
     Optional<MerchantWallet> findByMerchantIdForUpdate(@Param("merchantId") Long merchantId);
+
+    interface DashboardSummaryRow {
+
+        java.math.BigDecimal getWalletBalance();
+
+        java.math.BigDecimal getTotalSales();
+
+        String getCurrency();
+
+        long getTotalCustomerCount();
+    }
 }

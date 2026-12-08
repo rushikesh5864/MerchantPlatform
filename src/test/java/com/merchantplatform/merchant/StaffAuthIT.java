@@ -225,20 +225,31 @@ class StaffAuthIT extends AbstractPostgresIT {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void ownerMembershipCannotBeChanged() {
+    void ownerMembershipCannotBeChanged() throws Exception {
         ApprovedMerchant merchant = approvedMerchant("Owner Guard");
-        Map<String, Object> page = data(get("/api/v1/merchants/" + merchant.merchantId() + "/staff", merchant.ownerToken()));
-        long ownerStaffId = ((List<Map<String, Object>>) page.get("content")).stream()
-                .filter(s -> "MERCHANT_OWNER".equals(s.get("role")))
-                .map(s -> ((Number) s.get("staffId")).longValue())
-                .findFirst().orElseThrow();
+        long ownerStaffId = queryLong("SELECT id FROM app.merchant_staff WHERE merchant_id = ? AND role = 'MERCHANT_OWNER'",
+                merchant.merchantId());
 
         ResponseEntity<Map<String, Object>> response = send("PATCH",
                 "/api/v1/merchants/" + merchant.merchantId() + "/staff/" + ownerStaffId, Map.of("status", "INACTIVE"),
                 merchant.ownerToken());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void staffListExcludesMerchantOwnerMembership() {
+        ApprovedMerchant merchant = approvedMerchant("Staff List");
+        addStaff(merchant, randomMobile(), "MERCHANT_CASHIER");
+
+        Map<String, Object> page = data(get("/api/v1/merchants/" + merchant.merchantId() + "/staff",
+                merchant.ownerToken()));
+        List<Map<String, Object>> staff = (List<Map<String, Object>>) page.get("content");
+
+        assertThat(staff).hasSize(1);
+        assertThat(staff.get(0)).containsEntry("role", "MERCHANT_CASHIER");
+        assertThat(page.get("totalElements")).isEqualTo(1);
     }
 
     @Test

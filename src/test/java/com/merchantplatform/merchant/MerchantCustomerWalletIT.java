@@ -124,6 +124,43 @@ class MerchantCustomerWalletIT extends AbstractPostgresIT {
     }
 
     @Test
+    void merchantCustomerListIncludesWalletAndSupportsPaginationAndSorting() throws SQLException {
+        ApprovedMerchant merchant = approvedMerchant("Customer Listing Salon");
+        String zoeMobile = randomMobile();
+        String amyMobile = randomMobile();
+        registerCustomer(zoeMobile, "Zoe Listing");
+        registerCustomer(amyMobile, "Amy Listing");
+        long zoeUserId = customerUserId(zoeMobile);
+        long amyUserId = customerUserId(amyMobile);
+
+        assertThat(topUp(merchant, zoeUserId, "9.0000", "CASH").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(topUp(merchant, amyUserId, "4.0000", "UPI").getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<Map<String, Object>> firstPage = get(
+                "/api/v1/merchants/" + merchant.merchantId()
+                        + "/customers?page=0&size=1&sortBy=name&sortDirection=ASC",
+                merchant.ownerToken());
+        assertThat(firstPage.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map<String, Object> page = data(firstPage);
+        assertThat(((Number) page.get("totalElements")).longValue()).isEqualTo(2);
+        assertThat(((Number) page.get("totalPages")).intValue()).isEqualTo(2);
+        Map<?, ?> firstCustomer = (Map<?, ?>) ((java.util.List<?>) page.get("content")).get(0);
+        assertThat(firstCustomer.get("name")).isEqualTo("Amy Listing");
+        assertThat(firstCustomer.get("customerUserId")).isEqualTo(amyUserId);
+        assertThat(firstCustomer.get("mobileNumber")).isEqualTo("+91" + amyMobile);
+        assertThat(new BigDecimal(firstCustomer.get("walletBalance").toString())).isEqualByComparingTo("4.0000");
+        assertThat(firstCustomer.get("registrationDate")).isNotNull();
+
+        ResponseEntity<Map<String, Object>> invalidSort = get(
+                "/api/v1/merchants/" + merchant.merchantId() + "/customers?sortBy=unknown",
+                merchant.ownerToken());
+        assertThat(invalidSort.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        ResponseEntity<Map<String, Object>> invalidMerchant = get(
+                "/api/v1/merchants/0/customers", merchant.ownerToken());
+        assertThat(invalidMerchant.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void promotionalBonusCreatesSeparateCustomerAndMerchantLedgerEntries() throws SQLException {
         ApprovedMerchant merchant = approvedMerchant("Promotional Top-up");
         String customerMobile = randomMobile();

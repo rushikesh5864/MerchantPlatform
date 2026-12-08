@@ -6,6 +6,8 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -77,6 +79,43 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
         assertThat(details.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(data(details)).containsEntry("transactionNumber", transactionNumber)
                 .containsEntry("customerTransactionType", "DEBIT");
+    }
+
+    @Test
+    void merchantDashboardSummarizesCustomersWalletAndSalesSeparatelyFromTopUps() throws SQLException {
+        ApprovedMerchant merchant = approvedMerchant("Dashboard Merchant");
+        Customer customer = customer("Dashboard Customer");
+        topUp(merchant, customer.userId(), "20.0000");
+        ResponseEntity<Map<String, Object>> transfer = transfer(merchant.id(), UUID.randomUUID(),
+                "6.5000", "INR", customer.token());
+        assertThat(transfer.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<Map<String, Object>> summary = get(
+                "/api/v1/merchants/" + merchant.id() + "/dashboard/summary", merchant.token());
+        assertThat(summary.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(data(summary)).containsEntry("totalCustomerCount", 1)
+                .containsEntry("currency", "INR");
+        assertThat(new BigDecimal(data(summary).get("walletBalance").toString())).isEqualByComparingTo("13.5000");
+        assertThat(new BigDecimal(data(summary).get("totalSales").toString())).isEqualByComparingTo("6.5000");
+        assertThat(get("/api/v1/merchants/" + merchant.id() + "/dashboard/summary", customer.token())
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
+        ResponseEntity<Map<String, Object>> sales = get(
+                "/api/v1/merchants/" + merchant.id() + "/dashboard/sales?date=" + today,
+                merchant.token());
+        assertThat(sales.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map<String, Object> report = data(sales);
+        assertThat(new BigDecimal(report.get("totalSales").toString())).isEqualByComparingTo("6.5000");
+        assertThat(((Number) report.get("transactionCount")).longValue()).isEqualTo(1);
+        assertThat(((java.util.List<?>) report.get("dailySales"))).hasSize(1);
+        assertThat(report).doesNotContainKey("transactions");
+
+        ResponseEntity<Map<String, Object>> invalidRange = get(
+                "/api/v1/merchants/" + merchant.id()
+                        + "/dashboard/sales?fromDate=2026-12-08&toDate=2026-12-07",
+                merchant.token());
+        assertThat(invalidRange.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
