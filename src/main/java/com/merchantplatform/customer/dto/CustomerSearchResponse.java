@@ -6,6 +6,7 @@ public record CustomerSearchResponse(
         String gender,
         String dob,
         String status,
-        String mobileNumber
-) {
+        String mobileNumber,
+        Long userId)
+{
 }

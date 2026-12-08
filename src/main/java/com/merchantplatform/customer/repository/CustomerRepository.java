@@ -42,7 +42,8 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
             c.gender AS gender,
             c.dob AS dob,
             c.status AS status,
-            u.mobile_number AS mobileNumber
+            u.mobile_number AS mobileNumber,
+            c.user_id AS userId
         FROM app.customers c
         JOIN app.identity_users u ON c.user_id = u.id
         WHERE

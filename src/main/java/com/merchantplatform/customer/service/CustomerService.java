@@ -35,7 +35,8 @@ public class CustomerService {
 //                                : null,
                 (String) row[3],
                 (String) row[4],
-                (String) row[5]
+                (String) row[5],
+                (Long) row[6]
         ));
     }
 }

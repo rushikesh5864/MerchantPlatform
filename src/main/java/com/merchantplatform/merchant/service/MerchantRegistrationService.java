@@ -222,4 +222,11 @@ public class MerchantRegistrationService {
 
         return response;
     }
+
+    @Transactional(readOnly = true)
+    public Page<MerchantCategoryDetailsDto> getMerchantDetailsByCategoryCode(String categoryCode, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
+        Page<MerchantCategoryDetailsDto>  merchantCategoryDetailsDto = merchantRepository.getMerchantDetailsByCategoryCode(categoryCode, pageable);
+        return merchantCategoryDetailsDto;
+    }
 }
