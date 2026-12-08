@@ -3,6 +3,8 @@ package com.merchantplatform.merchant.repository;
 import java.util.List;
 import java.util.Optional;
 
+import aj.org.objectweb.asm.commons.Remapper;
+import com.merchantplatform.merchant.dto.MerchantCategoryDetailsDto;
 import com.merchantplatform.merchant.dto.MerchantSearchProjection;
 import jakarta.persistence.LockModeType;
 
@@ -56,4 +58,17 @@ public interface MerchantRepository extends JpaRepository<Merchant, Long> {
             @Param("search") String search,
             Pageable pageable);
 
+    @Query(
+            value = """
+                    select m.category_id, m.owner_user_id, m.business_name,
+                    m.business_description, m.mobile_number,m.status, m.merchant_code,
+                    mc.code, mc.name, mc.description
+                    FROM app.merchants m
+                    JOIN app.merchant_categories mc on mc.id = m.category_id
+                    where mc.code = :categoryCode
+                    order by m.id desc
+                    """
+            , nativeQuery = true)
+    Page<MerchantCategoryDetailsDto> getMerchantDetailsByCategoryCode(@Param("categoryCode") String categoryCode,
+            Pageable pageable);
 }

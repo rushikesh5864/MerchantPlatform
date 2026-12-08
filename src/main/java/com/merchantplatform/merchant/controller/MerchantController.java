@@ -68,4 +68,12 @@ public class MerchantController {
                         registrationService.getAllMerchantDetails(page, size)));
     }
 
+    @Operation(summary = "Fetch all merchant details against category-code")
+    @GetMapping("/merchants-by-category")
+    public ResponseEntity<ApiResponse<Page<MerchantCategoryDetailsDto>>> getMerchantDetailsByCategoryCode(
+            @RequestParam String categoryCode, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(ApiResponse.success(
+                registrationService.getMerchantDetailsByCategoryCode(categoryCode, page, size)));
+    }
 }
