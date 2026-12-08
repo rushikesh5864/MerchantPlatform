@@ -40,7 +40,7 @@ import com.merchantplatform.merchant.repository.MerchantAddressRepository;
 import com.merchantplatform.merchant.repository.MerchantCategoryRepository;
 import com.merchantplatform.merchant.repository.MerchantRepository;
 import com.merchantplatform.merchant.repository.MerchantStaffRepository;
-import com.merchantplatform.qr.service.MerchantQrCodeService;
+import com.merchantplatform.qr.service.QrCodeService;
 import com.merchantplatform.wallet.service.MerchantWalletService;
 
 import java.util.List;
@@ -76,7 +76,7 @@ public class MerchantRegistrationService {
     private final AuthSessionFactory sessionFactory;
     private final AuditService auditService;
     private final MerchantWalletService merchantWalletService;
-    private final MerchantQrCodeService merchantQrCodeService;
+    private final QrCodeService qrCodeService;
     private final MerchantProperties merchantProperties;
 
     public MerchantRegistrationService(IdentityUserRepository userRepository, MerchantRepository merchantRepository,
@@ -87,7 +87,7 @@ public class MerchantRegistrationService {
                                        OtpService otpService, RoleAssignmentService roleAssignmentService,
                                        MobileNumberNormalizer mobileNumberNormalizer, PasswordEncoder passwordEncoder,
                                        AuthSessionFactory sessionFactory, AuditService auditService,
-                                       MerchantWalletService merchantWalletService, MerchantQrCodeService merchantQrCodeService,
+                                       MerchantWalletService merchantWalletService, QrCodeService qrCodeService,
                                        MerchantProperties merchantProperties) {
         this.userRepository = userRepository;
         this.merchantRepository = merchantRepository;
@@ -104,7 +104,7 @@ public class MerchantRegistrationService {
         this.sessionFactory = sessionFactory;
         this.auditService = auditService;
         this.merchantWalletService = merchantWalletService;
-        this.merchantQrCodeService = merchantQrCodeService;
+        this.qrCodeService = qrCodeService;
         this.merchantProperties = merchantProperties;
     }
 
@@ -156,7 +156,7 @@ public class MerchantRegistrationService {
         auditService.record(new AuditEntry(ownerUserId, merchant.getId(), AuditAction.MERCHANT_REGISTERED,
                 AuditAction.ENTITY_MERCHANT, merchant.getId(), null, null));
         boolean walletOpened = merchantWalletService.openIfAbsent(merchant.getId());
-        merchantQrCodeService.createForMerchant(merchant);
+        qrCodeService.createForMerchant(merchant);
         if (merchantProperties.autoApprove()) {
             merchant.setStatus(MerchantStatus.ACTIVE);
             auditService.record(new AuditEntry(ownerUserId, merchant.getId(), AuditAction.MERCHANT_STATUS_CHANGED,

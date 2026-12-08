@@ -10,4 +10,5 @@ public interface CustomerMerchantResponse {
     String getStatus();
     BigDecimal getBalance();
     String getAccountType();
+    Long getMerchantId();
 }

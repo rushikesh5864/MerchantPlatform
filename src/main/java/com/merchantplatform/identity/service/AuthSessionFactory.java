@@ -7,6 +7,8 @@ import com.merchantplatform.identity.entity.IdentityUser;
 import com.merchantplatform.security.JwtTokenService;
 import com.merchantplatform.security.JwtTokenService.IssuedToken;
 
+import java.io.IOException;
+
 /**
  * Issues the access token and builds the login response (token + own profile with roles and memberships).
  * Shared by customer, merchant and staff sign-in and registration flows.

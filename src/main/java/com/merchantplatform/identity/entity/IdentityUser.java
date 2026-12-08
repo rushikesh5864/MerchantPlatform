@@ -54,6 +54,7 @@ public class IdentityUser {
     @Column(name = "last_name", length = 100)
     private String lastName;
 
+    /** Relative path under the configured profile-photo storage directory. */
     @Column(name = "profile_image_url", columnDefinition = "text")
     private String profileImageUrl;
 

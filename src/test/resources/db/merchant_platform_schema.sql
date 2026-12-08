@@ -507,7 +507,8 @@ CREATE TABLE app.customers (
     pincode character varying(10),
     customer_code character varying(20) NOT NULL,
     dob character varying(10),
-    gender character varying(7)
+    gender character varying(7),
+    qr_code_path character varying(500)
 );
 
 
@@ -1345,7 +1346,8 @@ CREATE TABLE app.merchants (
     status character varying(30) DEFAULT 'PENDING'::character varying NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    merchant_code character varying(20) NOT NULL
+    merchant_code character varying(20) NOT NULL,
+    qr_code_path character varying(500)
 );
 
 

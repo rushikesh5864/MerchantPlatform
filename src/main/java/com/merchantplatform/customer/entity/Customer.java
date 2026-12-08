@@ -71,6 +71,9 @@ public class Customer {
     @Column(name = "gender", length = 7)
     private String gender;
 
+    @Column(name = "qr_code_path", length = 500)
+    private String qrCodePath;
+
     public static Customer create(Long userId, String name, String customerCode, String area, String pincode, String dob, String gender) {
         Customer customer = new Customer();
         customer.userId = userId;

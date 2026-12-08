@@ -25,7 +25,8 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
                m.business_description AS "businessDescription",
                m.status AS "status",
                cwa.balance AS "balance",
-               cwa.account_type AS "accountType"
+               cwa.account_type AS "accountType",
+               m.id AS "merchantId"
         FROM app.customers c
         JOIN app.customer_wallet_accounts cwa ON cwa.customer_id = c.user_id
         JOIN app.merchants m ON m.id = cwa.merchant_id
@@ -60,4 +61,5 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
             nativeQuery = true)
     Page<Object[]> searchCustomers(@Param("search") String search, Pageable pageable);
 
+    boolean existsByUserId(Long customerId);
 }

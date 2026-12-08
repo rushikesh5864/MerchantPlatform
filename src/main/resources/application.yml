@@ -41,6 +41,10 @@ spring:
       # Errors use the ApiResponse envelope (GlobalExceptionHandler), not RFC 9457 bodies.
       enabled: false
 
+  servlet:
+    multipart:
+      max-file-size: ${PROFILE_PHOTO_MAX_FILE_SIZE:5MB}
+
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
@@ -71,7 +75,7 @@ app:
     jwt:
       # Base64 of at least 32 random bytes. The default is a local-development key only.
       secret: ${JWT_SECRET:lIHQPGdfgWem6255esmZN8kGCXAmGU+64mN+DjsTCYXt0tP/d51bP5ttL5IITPwp}
-      expiration: ${JWT_EXPIRATION:PT30M}
+      expiration: ${JWT_EXPIRATION:P30D}
       issuer: merchant-platform
     cors:
       # Comma-separated origins. Empty = no cross-origin browser access.
@@ -101,6 +105,11 @@ app:
   phone:
     # Applied to 10-digit numbers entered without a country code.
     default-country-code: "+91"
+  profile-photo:
+    storage-directory: ${PROFILE_PHOTO_STORAGE_DIRECTORY:C:/work/Merchant-Wallet/uploads/profile-photos}
+    max-file-size: ${PROFILE_PHOTO_MAX_FILE_SIZE:5MB}
+  qr-code:
+    storage-directory: ${QR_CODE_STORAGE_DIRECTORY:C:/work/Merchant-Wallet/uploads/qr-codes}
   bootstrap:
     admin:
       # When both are set and no platform admin exists, one is created at startup (local development defaults).

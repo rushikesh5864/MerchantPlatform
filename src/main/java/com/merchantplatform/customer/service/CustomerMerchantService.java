@@ -25,7 +25,7 @@ public class CustomerMerchantService {
 
     @Transactional(readOnly = true)
     public List<CustomerMerchantResponse> getMerchants(Long customerId) {
-        if (!customerRepository.existsById(customerId)) {
+        if (!customerRepository.existsByUserId(customerId)) {
             throw new ResourceNotFoundException("Customer not found");
         }
         return customerRepository.findMerchantAccountsByCustomerId(customerId);
