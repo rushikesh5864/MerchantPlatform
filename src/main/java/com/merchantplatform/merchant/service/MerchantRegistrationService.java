@@ -151,7 +151,7 @@ public class MerchantRegistrationService {
                     AuthService.blankToNull(address.addressLine2()), address.city().strip(), address.state().strip(),
                     address.pincode().strip(), address.latitude(), address.longitude()));
         }
-        staffRepository.save(MerchantStaff.of(merchant.getId(), ownerUserId, RoleCodes.MERCHANT_OWNER, StaffStatus.ACTIVE));
+//        staffRepository.save(MerchantStaff.of(merchant.getId(), ownerUserId, RoleCodes.MERCHANT_OWNER, StaffStatus.ACTIVE));
         roleAssignmentService.grant(ownerUserId, RoleCodes.MERCHANT_USER);
         auditService.record(new AuditEntry(ownerUserId, merchant.getId(), AuditAction.MERCHANT_REGISTERED,
                 AuditAction.ENTITY_MERCHANT, merchant.getId(), null, null));

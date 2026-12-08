@@ -2,6 +2,7 @@ package com.merchantplatform.wallet.repository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -69,6 +70,36 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
                                          Pageable pageable);
 
     Optional<MerchantWalletTransaction> findByTransactionNumber(String transactionNumber);
+
+    @Query(value = """
+            SELECT CAST(mwt.created_at AT TIME ZONE :timeZone AS date) AS "saleDate",
+                   count(*) AS "transactionCount",
+                   sum(mwt.amount) AS "totalSales"
+            FROM app.merchant_wallet_transactions mwt
+            WHERE mwt.merchant_wallet_id = (
+                  SELECT wallet.id FROM app.merchant_wallets wallet WHERE wallet.merchant_id = :merchantId)
+              AND mwt.reference_type = 'CUSTOMER_MERCHANT_TRANSFER'
+              AND mwt.transaction_type = 'CREDIT'
+              AND mwt.status = 'SUCCESS'
+              AND mwt.created_at >= :fromInstant
+              AND mwt.created_at < :toInstantExclusive
+            GROUP BY 1
+            ORDER BY 1 ASC
+            """,
+            nativeQuery = true)
+    java.util.List<DailySalesRow> findDailySales(@Param("merchantId") Long merchantId,
+                                                  @Param("fromInstant") Instant fromInstant,
+                                                  @Param("toInstantExclusive") Instant toInstantExclusive,
+                                                  @Param("timeZone") String timeZone);
+
+    interface DailySalesRow {
+
+        LocalDate getSaleDate();
+
+        long getTransactionCount();
+
+        BigDecimal getTotalSales();
+    }
 
     interface MerchantHistoryRow {
 

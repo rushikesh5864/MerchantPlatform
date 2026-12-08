@@ -50,12 +50,14 @@ public interface MerchantStaffRepository extends JpaRepository<MerchantStaff, Lo
               join IdentityUser u on u.id = ms.userId
              where ms.merchantId = :merchantId
                and ms.status in :statuses
+               and ms.role <> 'MERCHANT_OWNER'
             """,
             countQuery = """
             select count(ms)
               from MerchantStaff ms
              where ms.merchantId = :merchantId
                and ms.status in :statuses
+               and ms.role <> 'MERCHANT_OWNER'
             """)
     Page<StaffView> findStaff(@Param("merchantId") Long merchantId,
                               @Param("statuses") Collection<StaffStatus> statuses,

@@ -2586,6 +2586,13 @@ CREATE INDEX idx_merchant_wallet_transactions_reference ON app.merchant_wallet_t
 
 CREATE INDEX idx_merchant_wallet_transactions_wallet_created ON app.merchant_wallet_transactions USING btree (merchant_wallet_id, created_at DESC);
 
+CREATE INDEX idx_merchant_wallet_transactions_dashboard_sales
+    ON app.merchant_wallet_transactions USING btree (merchant_wallet_id, created_at)
+    INCLUDE (amount)
+    WHERE ((reference_type)::text = 'CUSTOMER_MERCHANT_TRANSFER'::text)
+      AND ((transaction_type)::text = 'CREDIT'::text)
+      AND ((status)::text = 'SUCCESS'::text);
+
 
 --
 -- TOC entry 5213 (class 1259 OID 17240)
