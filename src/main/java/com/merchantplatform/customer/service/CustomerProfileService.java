@@ -7,6 +7,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.merchantplatform.customer.entity.Customer;
+import com.merchantplatform.customer.entity.CustomerFamily;
+import com.merchantplatform.customer.repository.CustomerFamilyRepository;
 import com.merchantplatform.customer.repository.CustomerRepository;
 import com.merchantplatform.qr.service.QrCodeService;
 
@@ -20,12 +22,14 @@ public class CustomerProfileService {
     private static final int MAX_CODE_ATTEMPTS = 5;
 
     private final CustomerRepository repository;
+    private final CustomerFamilyRepository familyRepository;
     private final CustomerCodeGenerator codeGenerator;
     private final QrCodeService qrCodeService;
 
-    public CustomerProfileService(CustomerRepository repository, CustomerCodeGenerator codeGenerator,
-                                  QrCodeService qrCodeService) {
+    public CustomerProfileService(CustomerRepository repository, CustomerFamilyRepository familyRepository,
+                                  CustomerCodeGenerator codeGenerator, QrCodeService qrCodeService) {
         this.repository = repository;
+        this.familyRepository = familyRepository;
         this.codeGenerator = codeGenerator;
         this.qrCodeService = qrCodeService;
     }
@@ -36,7 +40,9 @@ public class CustomerProfileService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Customer createForUser(Long userId, String name, String area, String pincode, String dob, String gender) {
-        Customer customer = repository.save(Customer.create(userId, name, uniqueCode(), area, pincode, dob, gender));
+        Customer customer = repository.saveAndFlush(
+                Customer.create(userId, name, uniqueCode(), area, pincode, dob, gender));
+        familyRepository.save(CustomerFamily.createForOwner(name, userId));
         qrCodeService.createForCustomer(customer);
         return customer;
     }

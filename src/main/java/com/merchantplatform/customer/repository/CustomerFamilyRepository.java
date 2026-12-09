@@ -12,9 +12,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface CustomerFamilyRepository extends JpaRepository<CustomerFamily, Long> {
 
-    //Optional<CustomerFamily> findFirstByOwnerUserIdOrderByIdAsc(Long ownerUserId);
-
     Optional<CustomerFamily> findByIdAndOwnerUserId(Long id, Long ownerUserId);
+
+    Optional<CustomerFamily> findByOwnerUserId(Long ownerUserId);
 
     @Query(value = """
     select

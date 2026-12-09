@@ -2340,6 +2340,8 @@ CREATE INDEX idx_billing_bills_merchant_status ON app.billing_bills USING btree 
 
 CREATE INDEX idx_customer_families_owner ON app.customer_families USING btree (owner_user_id);
 
+CREATE UNIQUE INDEX uq_customer_families_owner_user ON app.customer_families USING btree (owner_user_id);
+
 
 --
 -- TOC entry 5095 (class 1259 OID 17209)
@@ -2805,6 +2807,9 @@ ALTER TABLE ONLY app.billing_bills
 
 ALTER TABLE ONLY app.customer_families
     ADD CONSTRAINT customer_families_owner_user_id_fkey FOREIGN KEY (owner_user_id) REFERENCES app.identity_users(id);
+
+ALTER TABLE ONLY app.customer_families
+    ADD CONSTRAINT customer_families_owner_customer_fkey FOREIGN KEY (owner_user_id) REFERENCES app.customers(user_id);
 
 
 --

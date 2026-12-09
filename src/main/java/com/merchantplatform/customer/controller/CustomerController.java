@@ -14,6 +14,8 @@ import com.merchantplatform.common.constants.ApiPaths;
 import com.merchantplatform.common.response.ApiResponse;
 import com.merchantplatform.customer.service.CustomerFamilyService;
 import com.merchantplatform.customer.service.CustomerService;
+import com.merchantplatform.wallet.dto.CustomerWalletVisibilityResponse;
+import com.merchantplatform.wallet.service.CustomerWalletVisibilityService;
 import java.util.List;
 
 @Tag(name = "Customer Management")
@@ -24,14 +26,47 @@ public class CustomerController {
     private final CustomerFamilyService familyService;
     private final CustomerMerchantService customerMerchantService;
     private final CustomerService customerService;
+    private final CustomerWalletVisibilityService walletVisibilityService;
 
-    public CustomerController(CustomerFamilyService familyService,CustomerMerchantService customerMerchantService,CustomerService customerService) {
+    public CustomerController(
+            CustomerFamilyService familyService,
+            CustomerMerchantService customerMerchantService,
+            CustomerService customerService,
+            CustomerWalletVisibilityService walletVisibilityService) {
         this.familyService = familyService;
         this.customerMerchantService = customerMerchantService;
         this.customerService = customerService;
+        this.walletVisibilityService = walletVisibilityService;
     }
 
-    // CHANGED: family ID is explicit; request can contain multiple members.
+    @Operation(summary = "Get the authenticated customer's family")
+    @GetMapping("/families/me")
+    public ResponseEntity<ApiResponse<CustomerFamilyResponse>> getMyFamily() {
+        return ResponseEntity.ok(ApiResponse.success(familyService.getMyFamily()));
+    }
+
+    @Operation(summary = "List members of the authenticated customer's family")
+    @GetMapping("/families/me/members")
+    public ResponseEntity<ApiResponse<List<FamilyMemberResponse>>> getMyFamilyMembers() {
+        return ResponseEntity.ok(ApiResponse.success(familyService.getMyMembers()));
+    }
+
+    @Operation(summary = "Add members to the authenticated customer's family")
+    @PostMapping("/families/me/members")
+    public ResponseEntity<ApiResponse<List<FamilyMemberResponse>>> addMembersToMyFamily(
+            @Valid @RequestBody AddFamilyMembersRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                ApiResponse.success("Family members added", familyService.addMyMembers(request.members())));
+    }
+
+    @Operation(summary = "Remove a member from the authenticated customer's family")
+    @DeleteMapping("/families/me/members/{familyMemberId}")
+    public ResponseEntity<ApiResponse<Void>> removeMemberFromMyFamily(
+            @PathVariable Long familyMemberId) {
+        familyService.removeMyMember(familyMemberId);
+        return ResponseEntity.ok(ApiResponse.success("Family member removed", null));
+    }
+
     @Operation(summary = "Add one or more family members")
     @PostMapping("/families/{customerFamilyId}/members")
     public ResponseEntity<ApiResponse<List<FamilyMemberResponse>>> addFamilyMembers(
@@ -42,8 +77,7 @@ public class CustomerController {
                         familyService.addMembers(customerFamilyId, request.members())));
     }
 
-    // CHANGED: family ID scopes the member update to the correct family.
-    @Operation(summary = "Update a family member")
+    @Operation(summary = "Update a family member's relationship")
     @PutMapping("/families/{customerFamilyId}/members/{familyMemberId}")
     public ResponseEntity<ApiResponse<FamilyMemberResponse>> updateFamilyMember(
             @PathVariable Long customerFamilyId,
@@ -68,6 +102,13 @@ public class CustomerController {
             @RequestParam("cust_family_id") Long customerFamilyId) {
         return ResponseEntity.ok(ApiResponse.success(
                 customerMerchantService.getWalletAccountsDetails(customerFamilyId)));
+    }
+
+    @Operation(summary = "View individual and family wallet balances")
+    @GetMapping("/wallet-visibility")
+    public ResponseEntity<ApiResponse<List<CustomerWalletVisibilityResponse>>> getWalletVisibility() {
+        return ResponseEntity.ok(ApiResponse.success(
+                walletVisibilityService.getWalletsForCurrentCustomer()));
     }
 
     @Operation(summary = "Search all customers by name or phone number")

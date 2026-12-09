@@ -5,12 +5,12 @@ import com.merchantplatform.common.exception.DuplicateResourceException;
 import com.merchantplatform.common.exception.ResourceNotFoundException;
 import com.merchantplatform.customer.dto.FamilyMemberRequest;
 import com.merchantplatform.customer.dto.FamilyMemberResponse;
-import com.merchantplatform.customer.entity.Customer;
+import com.merchantplatform.customer.dto.CustomerFamilyResponse;
 import com.merchantplatform.customer.entity.CustomerFamily;
 import com.merchantplatform.customer.entity.CustomerFamilyMember;
 import com.merchantplatform.customer.repository.CustomerFamilyMemberRepository;
 import com.merchantplatform.customer.repository.CustomerFamilyRepository;
-import com.merchantplatform.customer.service.CustomerProfileService;
+import com.merchantplatform.customer.repository.CustomerRepository;
 import com.merchantplatform.identity.RoleCodes;
 import com.merchantplatform.identity.entity.IdentityUser;
 import com.merchantplatform.identity.enums.UserStatus;
@@ -31,6 +31,7 @@ public class CustomerFamilyService {
 
     private final CustomerFamilyRepository familyRepository;
     private final CustomerFamilyMemberRepository memberRepository;
+    private final CustomerRepository customerRepository;
     private final IdentityUserRepository userRepository;
     private final CustomerProfileService customerProfileService;
     private final MobileNumberNormalizer mobileNumberNormalizer;
@@ -39,40 +40,46 @@ public class CustomerFamilyService {
     public CustomerFamilyService(
             CustomerFamilyRepository familyRepository,
             CustomerFamilyMemberRepository memberRepository,
+            CustomerRepository customerRepository,
             IdentityUserRepository userRepository,
             CustomerProfileService customerProfileService,
             MobileNumberNormalizer mobileNumberNormalizer,
             RoleAssignmentService roleAssignmentService) {
         this.familyRepository = familyRepository;
         this.memberRepository = memberRepository;
+        this.customerRepository = customerRepository;
         this.userRepository = userRepository;
         this.customerProfileService = customerProfileService;
         this.mobileNumberNormalizer = mobileNumberNormalizer;
         this.roleAssignmentService = roleAssignmentService;
     }
 
-//    @Transactional
-//    public FamilyMemberResponse add(FamilyMemberRequest request) {
-//        Customer customer = requireOwnedCustomer(request.customerId());
-//        CustomerFamily family = requireFamily(customer);
-//        String mobile = mobileNumberNormalizer.normalize(request.mobNo());
-//
-//        IdentityUser user = userRepository.findByMobileNumber(mobile)
-//                .map(this::requireAddableUser)
-//                .orElseGet(() -> createCustomer(request, mobile));
-//
-//        if (user.getId().equals(customer.getUserId())) {
-//            throw new BusinessValidationException("You cannot add yourself as a family member");
-//        }
-//        if (memberRepository.existsByCustomerFamilyIdAndUserId(family.getId(), user.getId())) {
-//            throw new DuplicateResourceException("This user is already a family member");
-//        }
-//
-//        CustomerFamilyMember member = memberRepository.save(
-//                CustomerFamilyMember.create(family.getId(), user.getId(), request.relation()));
-//
-//        return FamilyMemberResponse.from(request.customerId(), member, user);
-//    }
+    @Transactional(readOnly = true)
+    public CustomerFamilyResponse getMyFamily() {
+        CustomerFamily family = requireCurrentUsersFamily();
+        return new CustomerFamilyResponse(
+                family.getId(), family.getName(), family.getOwnerUserId(), family.getStatus());
+    }
+
+    @Transactional(readOnly = true)
+    public List<FamilyMemberResponse> getMyMembers() {
+        CustomerFamily family = requireCurrentUsersFamily();
+        return memberRepository.findByCustomerFamilyIdAndStatusOrderByIdAsc(family.getId(), "ACTIVE")
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public List<FamilyMemberResponse> addMyMembers(List<FamilyMemberRequest> requests) {
+        CustomerFamily family = requireCurrentUsersFamily();
+        return requests.stream().map(request -> addMember(family, request)).toList();
+    }
+
+    @Transactional
+    public void removeMyMember(Long familyMemberId) {
+        removeMember(requireCurrentUsersFamily().getId(), familyMemberId);
+    }
 
     @Transactional
     public List<FamilyMemberResponse> addMembers(
@@ -85,36 +92,30 @@ public class CustomerFamilyService {
     }
 
     @Transactional
+    public void removeMember(Long customerFamilyId, Long familyMemberId) {
+        CustomerFamily family = requireOwnedFamily(customerFamilyId);
+        CustomerFamilyMember member = memberRepository
+                .findByIdAndCustomerFamilyId(familyMemberId, family.getId())
+                .filter(existing -> "ACTIVE".equals(existing.getStatus()))
+                .orElseThrow(() -> new ResourceNotFoundException("Family member not found"));
+        member.deactivate();
+    }
+
+    @Transactional
     public FamilyMemberResponse update(
             Long customerFamilyId, Long familyMemberId, FamilyMemberRequest request) {
         requireOwnedFamily(customerFamilyId);
 
         CustomerFamilyMember member = memberRepository
                 .findByIdAndCustomerFamilyId(familyMemberId, customerFamilyId)
+                .filter(existing -> "ACTIVE".equals(existing.getStatus()))
                 .orElseThrow(() -> new ResourceNotFoundException("Family member not found"));
 
         IdentityUser user = userRepository.findById(member.getUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("Family member not found"));
 
-        String mobile = mobileNumberNormalizer.normalize(request.mobNo());
-        Optional<IdentityUser> mobileOwner = userRepository.findByMobileNumber(mobile);
-        if (mobileOwner.isPresent() && !mobileOwner.get().getId().equals(user.getId())) {
-            throw new DuplicateResourceException("Mobile number is already registered");
-        }
-
-        String email = AuthService.normalizeEmail(request.email());
-        if (email != null && userRepository.existsByEmailAndIdNot(email, user.getId())) {
-            throw new DuplicateResourceException("Email is already registered");
-        }
-
-        setName(user, request.name());
-        user.setMobileNumber(mobile);
-        user.setEmail(email);
-        //user.setGender(AuthService.blankToNull(request.gender()));
         member.setRelationship(request.relation());
-        customerProfileService.syncName(user.getId(), user.fullName());
-
-        return FamilyMemberResponse.from(customerFamilyId, member, user);
+        return FamilyMemberResponse.from(member.getUserId(), member, user);
     }
 
     private FamilyMemberResponse addMember(CustomerFamily family, FamilyMemberRequest request) {
@@ -127,14 +128,22 @@ public class CustomerFamilyService {
         if (memberUser.getId().equals(family.getOwnerUserId())) {
             throw new BusinessValidationException("You cannot add yourself as a family member");
         }
-        if (memberRepository.existsByCustomerFamilyIdAndUserId(family.getId(), memberUser.getId())) {
-            throw new DuplicateResourceException("This user is already a family member");
+        Optional<CustomerFamilyMember> existingMember = memberRepository
+                .findByCustomerFamilyIdAndUserId(family.getId(), memberUser.getId());
+        if (existingMember.isPresent()) {
+            CustomerFamilyMember member = existingMember.get();
+            if ("ACTIVE".equals(member.getStatus())) {
+                throw new DuplicateResourceException("This user is already a family member");
+            }
+            member.reactivate(request.relation());
+            return FamilyMemberResponse.from(
+                    member.getUserId(), memberRepository.save(member), memberUser);
         }
 
         CustomerFamilyMember member = memberRepository.save(
                 CustomerFamilyMember.create(family.getId(), memberUser.getId(), request.relation()));
 
-        return FamilyMemberResponse.from(family.getId(), member, memberUser);
+        return FamilyMemberResponse.from(member.getUserId(), member, memberUser);
     }
 
     private CustomerFamily requireOwnedFamily(Long customerFamilyId) {
@@ -144,9 +153,19 @@ public class CustomerFamilyService {
                 .orElseThrow(() -> new ResourceNotFoundException("Customer family not found"));
     }
 
+    private CustomerFamily requireCurrentUsersFamily() {
+        return familyRepository
+                .findByOwnerUserId(SecurityUtils.currentUserId())
+                .filter(family -> "ACTIVE".equals(family.getStatus()))
+                .orElseThrow(() -> new ResourceNotFoundException("Customer family not found"));
+    }
+
     private IdentityUser requireAddableUser(IdentityUser user) {
-        if (user.getStatus() == UserStatus.INACTIVE || user.getStatus() == UserStatus.SUSPENDED) {
+        if (user.getStatus() != UserStatus.ACTIVE) {
             throw new BusinessValidationException("This account cannot be added as a family member");
+        }
+        if (!customerRepository.existsByUserId(user.getId())) {
+            throw new BusinessValidationException("Only registered customers can be added as family members");
         }
         return user;
     }
@@ -170,12 +189,6 @@ public class CustomerFamilyService {
         return user;
     }
 
-    private static void setName(IdentityUser user, String name) {
-        String[] parts = splitName(name.strip());
-        user.setFirstName(parts[0]);
-        user.setLastName(parts[1]);
-    }
-
     private static String[] splitName(String name) {
         if (name.length() <= 100) {
             return new String[] { name, null };
@@ -186,5 +199,11 @@ public class CustomerFamilyService {
                     "Name cannot exceed 100 characters before the last name");
         }
         return new String[] { name.substring(0, splitAt), name.substring(splitAt + 1) };
+    }
+
+    private FamilyMemberResponse toResponse(CustomerFamilyMember member) {
+        IdentityUser user = userRepository.findById(member.getUserId())
+                .orElseThrow(() -> new ResourceNotFoundException("Family member not found"));
+        return FamilyMemberResponse.from(member.getUserId(), member, user);
     }
 }

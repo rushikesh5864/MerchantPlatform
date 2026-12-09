@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -17,7 +18,9 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 @Entity
-@Table(name = "customer_families")
+@Table(name = "customer_families",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uq_customer_families_owner_user", columnNames = "owner_user_id"))
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -54,5 +57,13 @@ public class CustomerFamily {
         family.ownerUserId = ownerUserId;
         family.status = "ACTIVE";
         return family;
+    }
+
+    public static CustomerFamily createForOwner(String ownerName, Long ownerUserId) {
+        String familyName = ownerName.strip();
+        if (!familyName.endsWith("Family")) {
+            familyName += "'s Family";
+        }
+        return create(familyName.substring(0, Math.min(familyName.length(), 150)), ownerUserId);
     }
 }
