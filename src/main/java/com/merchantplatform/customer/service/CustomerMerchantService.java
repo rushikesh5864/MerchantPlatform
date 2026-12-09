@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.merchantplatform.customer.dto.CustomerFamilyMerchantWalletDetails;
 import com.merchantplatform.customer.repository.CustomerFamilyRepository;
+import com.merchantplatform.security.SecurityUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +37,7 @@ public class CustomerMerchantService {
         if (!customerFamilyRepository.existsById(customerFamilyId)) {
             throw new ResourceNotFoundException("Customer family not found");
         }
-        return customerFamilyRepository.findWalletAccountsDetailsByCustomerFamilyId(customerFamilyId);
+        return customerFamilyRepository.findWalletAccountsDetailsByCustomerFamilyId(
+                customerFamilyId, SecurityUtils.currentUserId());
     }
 }

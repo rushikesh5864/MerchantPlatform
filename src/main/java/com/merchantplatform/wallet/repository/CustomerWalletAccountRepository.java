@@ -31,6 +31,30 @@ public interface CustomerWalletAccountRepository extends JpaRepository<CustomerW
     Optional<CustomerWalletAccount> findForUpdate(@Param("merchantId") Long merchantId,
                                                   @Param("customerUserId") Long customerUserId);
 
+    List<CustomerWalletAccount> findByIdInAndCustomerIdAndStatus(
+            List<Long> ids, Long customerId, String status);
+
+    @Query(value = """
+            SELECT wallet.id AS "walletAccountId",
+                   merchant.id AS "merchantId",
+                   merchant.merchant_code AS "merchantCode",
+                   merchant.business_name AS "businessName",
+                   wallet.account_type AS "accountType",
+                   wallet.balance AS "balance",
+                   wallet.currency AS "currency"
+              FROM app.customer_families family
+              JOIN app.customer_wallet_accounts wallet
+                ON wallet.customer_id = family.owner_user_id
+              JOIN app.merchants merchant ON merchant.id = wallet.merchant_id
+             WHERE family.id = :familyId
+               AND family.owner_user_id = :ownerUserId
+               AND family.status = 'ACTIVE'
+               AND wallet.status = 'ACTIVE'
+             ORDER BY merchant.business_name, wallet.id
+            """, nativeQuery = true)
+    List<FamilyWalletOptionProjection> findOwnerWalletOptions(
+            @Param("familyId") Long familyId, @Param("ownerUserId") Long ownerUserId);
+
     @Query(value = """
             SELECT wallet_view AS "walletView",
                    customer_family_id AS "customerFamilyId",
@@ -99,6 +123,9 @@ public interface CustomerWalletAccountRepository extends JpaRepository<CustomerW
                         ON family.id = family_member.customer_family_id
                       JOIN app.customer_wallet_accounts wallet
                         ON wallet.customer_id = family.owner_user_id
+                      JOIN app.customer_family_member_wallet_permissions permission
+                        ON permission.family_member_id = family_member.id
+                       AND permission.wallet_account_id = wallet.id
                       JOIN app.merchants merchant ON merchant.id = wallet.merchant_id
                      WHERE family_member.user_id = :customerUserId
                        AND family_member.status = 'ACTIVE'

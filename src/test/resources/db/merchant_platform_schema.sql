@@ -356,6 +356,32 @@ ALTER SEQUENCE app.customer_family_members_id_seq OWNER TO postgres;
 
 ALTER SEQUENCE app.customer_family_members_id_seq OWNED BY app.customer_family_members.id;
 
+--
+-- Name: customer_family_member_wallet_permissions; Type: TABLE; Schema: app; Owner: postgres
+--
+
+CREATE TABLE app.customer_family_member_wallet_permissions (
+    id bigint NOT NULL,
+    family_member_id bigint NOT NULL,
+    wallet_account_id bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+ALTER TABLE app.customer_family_member_wallet_permissions OWNER TO postgres;
+
+CREATE SEQUENCE app.customer_family_member_wallet_permissions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE app.customer_family_member_wallet_permissions_id_seq OWNER TO postgres;
+ALTER SEQUENCE app.customer_family_member_wallet_permissions_id_seq
+    OWNED BY app.customer_family_member_wallet_permissions.id;
+
 
 --
 -- TOC entry 234 (class 1259 OID 16644)
@@ -1567,6 +1593,9 @@ ALTER TABLE ONLY app.customer_family_invitations ALTER COLUMN id SET DEFAULT nex
 
 ALTER TABLE ONLY app.customer_family_members ALTER COLUMN id SET DEFAULT nextval('app.customer_family_members_id_seq'::regclass);
 
+ALTER TABLE ONLY app.customer_family_member_wallet_permissions
+    ALTER COLUMN id SET DEFAULT nextval('app.customer_family_member_wallet_permissions_id_seq'::regclass);
+
 
 --
 -- TOC entry 4944 (class 2604 OID 17066)
@@ -1831,6 +1860,12 @@ ALTER TABLE ONLY app.customer_family_members
 
 ALTER TABLE ONLY app.customer_family_members
     ADD CONSTRAINT customer_family_members_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY app.customer_family_member_wallet_permissions
+    ADD CONSTRAINT customer_family_member_wallet_permissions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY app.customer_family_member_wallet_permissions
+    ADD CONSTRAINT uq_family_member_wallet_permission UNIQUE (family_member_id, wallet_account_id);
 
 
 --
@@ -2382,6 +2417,9 @@ CREATE INDEX idx_customer_family_members_family_status ON app.customer_family_me
 
 CREATE INDEX idx_customer_family_members_user ON app.customer_family_members USING btree (user_id);
 
+CREATE INDEX idx_family_member_wallet_permissions_member
+    ON app.customer_family_member_wallet_permissions USING btree (family_member_id);
+
 
 --
 -- TOC entry 5110 (class 1259 OID 17214)
@@ -2855,6 +2893,14 @@ ALTER TABLE ONLY app.customer_family_members
 
 ALTER TABLE ONLY app.customer_family_members
     ADD CONSTRAINT customer_family_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES app.identity_users(id);
+
+ALTER TABLE ONLY app.customer_family_member_wallet_permissions
+    ADD CONSTRAINT family_member_wallet_permissions_member_fkey
+    FOREIGN KEY (family_member_id) REFERENCES app.customer_family_members(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY app.customer_family_member_wallet_permissions
+    ADD CONSTRAINT family_member_wallet_permissions_account_fkey
+    FOREIGN KEY (wallet_account_id) REFERENCES app.customer_wallet_accounts(id) ON DELETE CASCADE;
 
 
 --

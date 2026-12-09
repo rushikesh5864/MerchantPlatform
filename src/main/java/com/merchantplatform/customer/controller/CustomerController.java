@@ -88,6 +88,35 @@ public class CustomerController {
                 familyService.update(customerFamilyId, familyMemberId, request)));
     }
 
+    @Operation(summary = "List the family owner's wallet accounts available for sharing")
+    @GetMapping("/families/{customerFamilyId}/wallet-options")
+    public ResponseEntity<ApiResponse<List<FamilyWalletOptionResponse>>> getFamilyWalletOptions(
+            @PathVariable Long customerFamilyId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                familyService.getOwnerWalletOptions(customerFamilyId)));
+    }
+
+    @Operation(summary = "Get wallet accounts shared with a family member")
+    @GetMapping("/families/{customerFamilyId}/members/{familyMemberId}/wallet-permissions")
+    public ResponseEntity<ApiResponse<List<Long>>> getFamilyMemberWalletPermissions(
+            @PathVariable Long customerFamilyId,
+            @PathVariable Long familyMemberId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                familyService.getWalletPermissions(customerFamilyId, familyMemberId)));
+    }
+
+    @Operation(summary = "Replace wallet accounts shared with a family member")
+    @PutMapping("/families/{customerFamilyId}/members/{familyMemberId}/wallet-permissions")
+    public ResponseEntity<ApiResponse<List<Long>>> replaceFamilyMemberWalletPermissions(
+            @PathVariable Long customerFamilyId,
+            @PathVariable Long familyMemberId,
+            @Valid @RequestBody FamilyWalletPermissionRequest request) {
+        familyService.updateWalletPermissions(
+                customerFamilyId, familyMemberId, request.walletAccountIds());
+        return ResponseEntity.ok(ApiResponse.success(
+                "Family wallet permissions updated", request.walletAccountIds()));
+    }
+
     @Operation(summary = "Get merchants and wallet accounts details for a customer")
     @GetMapping("/merchants-accounts")
     public ResponseEntity<ApiResponse<List<CustomerMerchantResponse>>> getMerchants(
