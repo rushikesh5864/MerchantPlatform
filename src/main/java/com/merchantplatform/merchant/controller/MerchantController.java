@@ -2,6 +2,7 @@ package com.merchantplatform.merchant.controller;
 
 import java.util.List;
 
+import com.merchantplatform.customer.dto.FamilyMemberResponse;
 import com.merchantplatform.merchant.dto.*;
 import jakarta.validation.Valid;
 
@@ -76,4 +77,15 @@ public class MerchantController {
         return ResponseEntity.ok(ApiResponse.success(
                 registrationService.getMerchantDetailsByCategoryCode(categoryCode, page, size)));
     }
+
+
+    @Operation(summary = "Create offer against merchants")
+    @PostMapping("create-offer")
+    public ResponseEntity<ApiResponse<MerchantOfferResponse>> createOffer(
+            @Valid @RequestBody MerchantOfferRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                ApiResponse.success("Offer created successfully",
+                        registrationService.createOffer(merchantId, request)));
+    }
+
 }
