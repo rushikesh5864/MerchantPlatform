@@ -9,7 +9,9 @@ public record FamilyMemberResponse(
         String name,
         String mobNo,
         String relation,
-        String email
+        String email,
+        Long invitationId,
+        String status
 ) {
     public static FamilyMemberResponse from(
             Long customerId, CustomerFamilyMember member, IdentityUser user) {
@@ -19,7 +21,15 @@ public record FamilyMemberResponse(
                 user.fullName(),
                 user.getMobileNumber(),
                 member.getRelationship(),
-                user.getEmail()
+                user.getEmail(),
+                null,
+                member.getStatus()
         );
+    }
+
+    public static FamilyMemberResponse invited(
+            Long invitationId, String name, String mobileNumber, String relation, String email) {
+        return new FamilyMemberResponse(
+                null, null, name, mobileNumber, relation, email, invitationId, "PENDING");
     }
 }

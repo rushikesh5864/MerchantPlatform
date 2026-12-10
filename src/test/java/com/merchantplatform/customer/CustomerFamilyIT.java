@@ -17,6 +17,134 @@ import com.merchantplatform.support.AbstractPostgresIT;
 class CustomerFamilyIT extends AbstractPostgresIT {
 
     @Test
+    void registeredCustomerMustAcceptInvitationBeforeJoiningFamily() throws SQLException {
+        String ownerMobile = randomMobile();
+        String invitedMobile = randomMobile();
+        String ownerToken = signUpCustomer(ownerMobile, "Invitation Owner");
+        String invitedToken = signUpCustomer(invitedMobile, "Registered Member");
+        long ownerUserId = customerUserId(ownerMobile);
+        long invitedUserId = customerUserId(invitedMobile);
+        long familyId = queryLong("SELECT id FROM app.customer_families WHERE owner_user_id = ?", ownerUserId);
+        ApprovedMerchant merchant = approvedMerchant("Invitation Wallet Merchant");
+        assertThat(topUp(merchant, ownerUserId, "100.0000").getStatusCode()).isEqualTo(HttpStatus.OK);
+        long ownerWalletId = walletAccountId(ownerUserId, merchant.merchantId());
+
+        ResponseEntity<Map<String, Object>> addResponse = addMember(ownerToken, invitedMobile, "Registered Member");
+        assertThat(addResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> addResults = (List<Map<String, Object>>) data(addResponse);
+        long invitationId = ((Number) addResults.get(0).get("invitationId")).longValue();
+        assertThat(addResults.get(0).get("status")).isEqualTo("PENDING");
+        assertThat(addResults.get(0).get("familyMemberId")).isNull();
+        assertThat(addResults.get(0).get("customerId")).isNull();
+        assertThat(queryLong("SELECT count(*) FROM app.customer_family_members "
+                + "WHERE customer_family_id = ? AND user_id = ?", familyId, invitedUserId)).isZero();
+        assertThat(queryLong("SELECT count(*) FROM app.customer_family_invitations "
+                + "WHERE id = ? AND mobile_number = ? AND status = 'PENDING' AND invited_user_id = ?",
+                invitationId, "+91" + invitedMobile, invitedUserId)).isEqualTo(1);
+
+        ResponseEntity<Map<String, Object>> pendingResponse = get(
+                "/api/v1/customers/families/me/invitations", invitedToken);
+        assertThat(pendingResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> invitations = (List<Map<String, Object>>) data(pendingResponse);
+        assertThat(invitations).singleElement().satisfies(invitation -> {
+            assertThat(invitation.get("invitationId")).isEqualTo(invitationId);
+            assertThat(invitation.get("customerFamilyId")).isEqualTo(familyId);
+            assertThat(invitation.get("familyName")).isEqualTo("Invitation Owner's Family");
+            assertThat(invitation.get("ownerUserId")).isEqualTo(ownerUserId);
+            assertThat(invitation.get("ownerName")).isEqualTo("Invitation Owner");
+            assertThat(invitation.get("ownerMobileNumber")).isEqualTo("+91" + ownerMobile);
+            assertThat(invitation.get("status")).isEqualTo("PENDING");
+        });
+        assertThat(data(get("/api/v1/customers/families/me/memberships", invitedToken)).get("families"))
+                .isEqualTo(List.of());
+        assertThat(data(get("/api/v1/customers/families/me/joined", ownerToken)).get("families"))
+                .isEqualTo(List.of());
+
+        ResponseEntity<Map<String, Object>> acceptResponse = send(
+                "POST", "/api/v1/customers/families/me/invitations/" + invitationId + "/accept",
+                null, invitedToken);
+        assertThat(acceptResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(data(acceptResponse).get("status")).isEqualTo("ACCEPTED");
+        assertThat(queryLong("SELECT count(*) FROM app.customer_family_invitations "
+                + "WHERE id = ? AND status = 'ACCEPTED' AND invited_user_id = ?",
+                invitationId, customerUserId(invitedMobile))).isEqualTo(1);
+        assertThat(queryLong("SELECT count(*) FROM app.customer_family_members "
+                + "WHERE customer_family_id = ? AND user_id = ? AND status = 'ACTIVE'",
+                familyId, invitedUserId)).isEqualTo(1);
+        long memberId = queryLong("SELECT id FROM app.customer_family_members "
+                + "WHERE customer_family_id = ? AND user_id = ?", familyId, invitedUserId);
+        assertThat(queryLong("SELECT count(*) FROM app.customer_family_member_wallet_permissions "
+                + "WHERE family_member_id = ? AND wallet_account_id = ?", memberId, ownerWalletId)).isZero();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> families = (List<Map<String, Object>>) data(
+                get("/api/v1/customers/families/me/joined", invitedToken)).get("families");
+        assertThat(families).singleElement().satisfies(family -> {
+            assertThat(family.get("familyId")).isEqualTo(familyId);
+            assertThat(family.get("ownerUserId")).isEqualTo(ownerUserId);
+            assertThat(family.get("ownerName")).isEqualTo("Invitation Owner");
+            assertThat(family.get("status")).isEqualTo("ACTIVE");
+            assertThat(family).doesNotContainKeys("relation", "ownerMobileNumber", "members");
+        });
+
+        String secondOwnerMobile = randomMobile();
+        String secondOwnerToken = signUpCustomer(secondOwnerMobile, "Second Family Owner");
+        long secondFamilyId = queryLong("SELECT id FROM app.customer_families WHERE owner_user_id = ?",
+                customerUserId(secondOwnerMobile));
+        ResponseEntity<Map<String, Object>> secondInvitation = addMember(
+                secondOwnerToken, invitedMobile, "Registered Member");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> secondInviteResults = (List<Map<String, Object>>) data(secondInvitation);
+        long secondInvitationId = ((Number) secondInviteResults.get(0).get("invitationId")).longValue();
+        assertThat(send("POST", "/api/v1/customers/families/me/invitations/" + secondInvitationId + "/accept",
+                null, invitedToken).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> joinedFamilies = (List<Map<String, Object>>) data(
+                get("/api/v1/customers/families/me/joined", invitedToken)).get("families");
+        assertThat(joinedFamilies).extracting(family -> family.get("familyId"))
+                .containsExactly(familyId, secondFamilyId);
+    }
+
+    @Test
+    void rejectedFamilyInvitationDoesNotCreateMembership() throws SQLException {
+        String ownerMobile = randomMobile();
+        String invitedMobile = randomMobile();
+        String ownerToken = signUpCustomer(ownerMobile, "Rejecting Owner");
+        String invitedToken = signUpCustomer(invitedMobile, "Registered Member");
+        long ownerUserId = customerUserId(ownerMobile);
+        long familyId = queryLong("SELECT id FROM app.customer_families WHERE owner_user_id = ?", ownerUserId);
+        long invitedUserId = customerUserId(invitedMobile);
+
+        ResponseEntity<Map<String, Object>> addResponse = addMember(ownerToken, invitedMobile, "Future Member");
+        assertThat(addResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> addResults = (List<Map<String, Object>>) data(addResponse);
+        long invitationId = ((Number) addResults.get(0).get("invitationId")).longValue();
+
+        ResponseEntity<Map<String, Object>> rejectResponse = send(
+                "POST", "/api/v1/customers/families/me/invitations/" + invitationId + "/reject",
+                null, invitedToken);
+        assertThat(rejectResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(data(rejectResponse).get("status")).isEqualTo("REJECTED");
+        assertThat(queryLong("SELECT count(*) FROM app.customer_family_invitations "
+                + "WHERE id = ? AND status = 'REJECTED' AND invited_user_id = ?",
+                invitationId, invitedUserId)).isEqualTo(1);
+        assertThat(queryLong("SELECT count(*) FROM app.customer_family_members "
+                + "WHERE customer_family_id = ? AND user_id = ?", familyId, invitedUserId))
+                .isZero();
+        assertThat(data(get("/api/v1/customers/families/me/invitations", invitedToken))).isEqualTo(List.of());
+    }
+
+    @Test
+    void familyOwnerCannotInviteAnUnregisteredMobileNumber() {
+        String ownerToken = signUpCustomer(randomMobile(), "Registered Owner");
+        ResponseEntity<Map<String, Object>> response = addMember(ownerToken, randomMobile(), "Future Member");
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void familiesRemainIndependentAndShowOwnersLiveMerchantWalletBalances() throws SQLException {
         String ownerAMobile = randomMobile();
         String ownerBMobile = randomMobile();
@@ -24,6 +152,7 @@ class CustomerFamilyIT extends AbstractPostgresIT {
         String ownerBToken = signUpCustomer(ownerBMobile, "Family Owner B");
         long ownerAUserId = customerUserId(ownerAMobile);
         long ownerBUserId = customerUserId(ownerBMobile);
+        long familyId = queryLong("SELECT id FROM app.customer_families WHERE owner_user_id = ?", ownerAUserId);
         ApprovedMerchant merchant = approvedMerchant("Family Wallet Merchant");
 
         assertThat(queryLong("SELECT count(*) FROM app.customer_families WHERE owner_user_id = ?",
@@ -33,19 +162,44 @@ class CustomerFamilyIT extends AbstractPostgresIT {
         assertThat(topUp(merchant, ownerAUserId, "100.0000").getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(topUp(merchant, ownerBUserId, "50.0000").getStatusCode()).isEqualTo(HttpStatus.OK);
 
-        assertThat(addMember(ownerAToken, ownerBMobile, "Family Owner B",
-                List.of(walletAccountId(ownerAUserId, merchant.merchantId()))).getStatusCode())
-                .isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<Map<String, Object>> ownerAInvitation =
+                addMember(ownerAToken, ownerBMobile, "Family Owner B");
+        assertThat(ownerAInvitation.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        long ownerAInvitationId = firstInvitationId(ownerAInvitation);
+        assertThat(queryLong("SELECT count(*) FROM app.customer_family_members "
+                + "WHERE customer_family_id = (SELECT id FROM app.customer_families WHERE owner_user_id = ?) "
+                + "AND user_id = ? AND status = 'ACTIVE'", ownerAUserId, ownerBUserId)).isZero();
+        assertThat(send("POST", "/api/v1/customers/families/me/invitations/"
+                + ownerAInvitationId + "/accept", null, ownerBToken).getStatusCode()).isEqualTo(HttpStatus.OK);
+        long ownerAFamilyMemberId = queryLong("SELECT id FROM app.customer_family_members "
+                + "WHERE customer_family_id = (SELECT id FROM app.customer_families WHERE owner_user_id = ?) "
+                + "AND user_id = ?", ownerAUserId, ownerBUserId);
         List<Map<String, Object>> ownerBViews = walletViews(ownerBToken);
         assertBalance(ownerBViews, "INDIVIDUAL", ownerBUserId, "50.0000");
-        assertBalance(ownerBViews, "MEMBER_FAMILY", ownerAUserId, "100.0000");
+        assertFamilyWalletCount(ownerBViews, 0);
+        assertThat(send("PUT", "/api/v1/customers/families/" + familyId
+                        + "/members/" + ownerAFamilyMemberId + "/wallet-permissions",
+                Map.of("walletAccountIds", List.of(walletAccountId(ownerAUserId, merchant.merchantId()))),
+                ownerAToken).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertBalance(walletViews(ownerBToken), "MEMBER_FAMILY", ownerAUserId, "100.0000");
 
         assertThat(topUp(merchant, ownerAUserId, "25.0000").getStatusCode()).isEqualTo(HttpStatus.OK);
         assertBalance(walletViews(ownerBToken), "MEMBER_FAMILY", ownerAUserId, "125.0000");
 
-        assertThat(addMember(ownerBToken, ownerAMobile, "Family Owner A",
-                List.of(walletAccountId(ownerBUserId, merchant.merchantId()))).getStatusCode())
-                .isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<Map<String, Object>> ownerBInvitation =
+                addMember(ownerBToken, ownerAMobile, "Family Owner A");
+        assertThat(ownerBInvitation.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(send("POST", "/api/v1/customers/families/me/invitations/"
+                + firstInvitationId(ownerBInvitation) + "/accept", null, ownerAToken).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        long ownerBFamilyMemberId = queryLong("SELECT id FROM app.customer_family_members "
+                + "WHERE customer_family_id = (SELECT id FROM app.customer_families WHERE owner_user_id = ?) "
+                + "AND user_id = ?", ownerBUserId, ownerAUserId);
+        assertThat(send("PUT", "/api/v1/customers/families/"
+                        + queryLong("SELECT id FROM app.customer_families WHERE owner_user_id = ?", ownerBUserId)
+                        + "/members/" + ownerBFamilyMemberId + "/wallet-permissions",
+                Map.of("walletAccountIds", List.of(walletAccountId(ownerBUserId, merchant.merchantId()))),
+                ownerBToken).getStatusCode()).isEqualTo(HttpStatus.OK);
         List<Map<String, Object>> ownerAViews = walletViews(ownerAToken);
         assertBalance(ownerAViews, "INDIVIDUAL", ownerAUserId, "125.0000");
         assertBalance(ownerAViews, "OWN_FAMILY", ownerAUserId, "125.0000");
@@ -75,10 +229,14 @@ class CustomerFamilyIT extends AbstractPostgresIT {
 
         ResponseEntity<Map<String, Object>> added = addMember(ownerToken, memberMobile, "Membership Member");
         assertThat(added.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> members = (List<Map<String, Object>>) data(added);
-        long membershipId = ((Number) members.get(0).get("familyMemberId")).longValue();
+        long invitationId = firstInvitationId(added);
         long familyId = queryLong("SELECT id FROM app.customer_families WHERE owner_user_id = ?", ownerUserId);
+        assertThat(queryLong("SELECT count(*) FROM app.customer_family_members "
+                + "WHERE customer_family_id = ? AND user_id = ?", familyId, memberUserId)).isZero();
+        assertThat(send("POST", "/api/v1/customers/families/me/invitations/"
+                + invitationId + "/accept", null, memberToken).getStatusCode()).isEqualTo(HttpStatus.OK);
+        long membershipId = queryLong("SELECT id FROM app.customer_family_members "
+                + "WHERE customer_family_id = ? AND user_id = ?", familyId, memberUserId);
 
         assertThat(send("DELETE", "/api/v1/customers/families/me/members/" + membershipId,
                 null, ownerToken).getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -89,9 +247,15 @@ class CustomerFamilyIT extends AbstractPostgresIT {
 
         ResponseEntity<Map<String, Object>> readded = addMember(ownerToken, memberMobile, "Membership Member");
         assertThat(readded.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> reactivatedMembers = (List<Map<String, Object>>) data(readded);
-        assertThat(reactivatedMembers.get(0).get("familyMemberId")).isEqualTo(membershipId);
+        assertThat(firstDataItem(readded).get("familyMemberId")).isNull();
+        assertThat(firstDataItem(readded).get("status")).isEqualTo("PENDING");
+        assertThat(queryLong("SELECT count(*) FROM app.customer_family_members "
+                + "WHERE id = ? AND status = 'INACTIVE'", membershipId)).isEqualTo(1);
+        assertThat(send("POST", "/api/v1/customers/families/me/invitations/"
+                + firstInvitationId(readded) + "/accept", null, memberToken).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(queryLong("SELECT id FROM app.customer_family_members "
+                + "WHERE customer_family_id = ? AND user_id = ?", familyId, memberUserId)).isEqualTo(membershipId);
         assertThat(queryLong("SELECT count(*) FROM app.customer_family_members "
                 + "WHERE customer_family_id = ? AND user_id = ? AND status = 'ACTIVE'",
                 familyId, memberUserId)).isEqualTo(1);
@@ -114,8 +278,12 @@ class CustomerFamilyIT extends AbstractPostgresIT {
         assertThat(topUp(firstMerchant, ownerUserId, "100.0000").getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(topUp(secondMerchant, ownerUserId, "200.0000").getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(topUp(memberMerchant, memberUserId, "50.0000").getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(addMember(ownerToken, memberMobile, "Wallet Sharing Member").getStatusCode())
-                .isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<Map<String, Object>> invitation =
+                addMember(ownerToken, memberMobile, "Wallet Sharing Member");
+        assertThat(invitation.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(send("POST", "/api/v1/customers/families/me/invitations/"
+                + firstInvitationId(invitation) + "/accept", null, memberToken).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
 
         long familyId = queryLong("SELECT id FROM app.customer_families WHERE owner_user_id = ?", ownerUserId);
         long memberId = queryLong("SELECT id FROM app.customer_family_members "
@@ -183,6 +351,15 @@ class CustomerFamilyIT extends AbstractPostgresIT {
         }
         return send("POST", "/api/v1/customers/families/me/members",
                 Map.of("members", List.of(member)), ownerToken);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> firstDataItem(ResponseEntity<Map<String, Object>> response) {
+        return ((List<Map<String, Object>>) data(response)).get(0);
+    }
+
+    private static long firstInvitationId(ResponseEntity<Map<String, Object>> response) {
+        return ((Number) firstDataItem(response).get("invitationId")).longValue();
     }
 
     private List<Map<String, Object>> walletViews(String token) {

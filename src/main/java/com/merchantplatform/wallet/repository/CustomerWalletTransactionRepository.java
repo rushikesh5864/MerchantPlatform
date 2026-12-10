@@ -24,12 +24,23 @@ public interface CustomerWalletTransactionRepository extends JpaRepository<Custo
                    cwt.created_at AS "transactionDate",
                    cwt.description AS "description",
                    cwt.transaction_reference_number AS "transactionReferenceNumber",
+                   cwt.performed_by_user_id AS "performedByUserId",
+                   cwt.merchant_account_id AS "customerWalletId",
+                   cwa.customer_id AS "walletOwnerUserId",
+                   cwa.currency AS "currency",
+                   NULLIF(TRIM(CONCAT_WS(' ', wallet_owner.first_name, wallet_owner.last_name)), '')
+                       AS "walletOwnerName",
+                   NULLIF(TRIM(CONCAT_WS(' ', initiator.first_name, initiator.last_name)), '')
+                       AS "performedByName",
                    cwa.merchant_id AS "merchantId",
                    m.business_name AS "merchantName"
             FROM app.customer_wallet_transactions cwt
             JOIN app.customer_wallet_accounts cwa ON cwa.id = cwt.merchant_account_id
             JOIN app.merchants m ON m.id = cwa.merchant_id
-            WHERE cwa.customer_id = :customerUserId
+            JOIN app.identity_users wallet_owner ON wallet_owner.id = cwa.customer_id
+            JOIN app.identity_users initiator ON initiator.id = cwt.performed_by_user_id
+            WHERE (cwa.customer_id = :customerUserId OR cwt.performed_by_user_id = :customerUserId)
+              AND (CAST(:merchantId AS bigint) IS NULL OR cwa.merchant_id = :merchantId)
               AND (CAST(:transactionType AS varchar) IS NULL
                    OR cwt.transaction_type = :transactionType
                    OR cwt.reference_type = :transactionType)
@@ -42,7 +53,8 @@ public interface CustomerWalletTransactionRepository extends JpaRepository<Custo
             SELECT count(*)
             FROM app.customer_wallet_transactions cwt
             JOIN app.customer_wallet_accounts cwa ON cwa.id = cwt.merchant_account_id
-            WHERE cwa.customer_id = :customerUserId
+            WHERE (cwa.customer_id = :customerUserId OR cwt.performed_by_user_id = :customerUserId)
+              AND (CAST(:merchantId AS bigint) IS NULL OR cwa.merchant_id = :merchantId)
               AND (CAST(:transactionType AS varchar) IS NULL
                    OR cwt.transaction_type = :transactionType
                    OR cwt.reference_type = :transactionType)
@@ -52,6 +64,7 @@ public interface CustomerWalletTransactionRepository extends JpaRepository<Custo
             """,
             nativeQuery = true)
     Page<CustomerHistoryRow> findHistory(@Param("customerUserId") Long customerUserId,
+                                         @Param("merchantId") Long merchantId,
                                          @Param("transactionType") String transactionType,
                                          @Param("status") String status,
                                          @Param("fromDate") Instant fromDate,
@@ -84,6 +97,18 @@ public interface CustomerWalletTransactionRepository extends JpaRepository<Custo
         String getDescription();
 
         String getTransactionReferenceNumber();
+
+        Long getPerformedByUserId();
+
+        Long getCustomerWalletId();
+
+        Long getWalletOwnerUserId();
+
+        String getWalletOwnerName();
+
+        String getPerformedByName();
+
+        String getCurrency();
 
         Long getMerchantId();
 

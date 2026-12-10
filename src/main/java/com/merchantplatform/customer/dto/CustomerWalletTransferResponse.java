@@ -7,6 +7,8 @@ public record CustomerWalletTransferResponse(
         String transactionNumber,
         Long merchantId,
         Long customerWalletId,
+        Long walletOwnerUserId,
+        Long performedByUserId,
         BigDecimal amount,
         String currency,
         String customerTransactionType,

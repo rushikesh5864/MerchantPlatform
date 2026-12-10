@@ -15,18 +15,19 @@ import com.merchantplatform.common.exception.InvalidTransactionException;
 import com.merchantplatform.common.exception.ResourceNotFoundException;
 import com.merchantplatform.customer.dto.CustomerWalletTransferRequest;
 import com.merchantplatform.customer.dto.CustomerWalletTransferResponse;
+import com.merchantplatform.customer.repository.CustomerFamilyMemberRepository;
 import com.merchantplatform.customer.repository.CustomerRepository;
+import com.merchantplatform.customer.service.CustomerWalletTransaction;
 import com.merchantplatform.identity.entity.IdentityUser;
 import com.merchantplatform.identity.enums.UserStatus;
 import com.merchantplatform.identity.repository.IdentityUserRepository;
 import com.merchantplatform.merchant.entity.Merchant;
 import com.merchantplatform.merchant.enums.MerchantStatus;
 import com.merchantplatform.merchant.repository.MerchantRepository;
+import com.merchantplatform.merchant.service.MerchantWalletTransaction;
 import com.merchantplatform.wallet.entity.CustomerMerchantCustomer;
 import com.merchantplatform.wallet.entity.CustomerWalletAccount;
-import com.merchantplatform.customer.service.CustomerWalletTransaction;
 import com.merchantplatform.wallet.entity.MerchantWallet;
-import com.merchantplatform.merchant.service.MerchantWalletTransaction;
 import com.merchantplatform.wallet.repository.CustomerMerchantCustomerRepository;
 import com.merchantplatform.wallet.repository.CustomerWalletAccountRepository;
 import com.merchantplatform.wallet.repository.CustomerWalletTransactionRepository;
@@ -42,6 +43,7 @@ public class CustomerWalletTransferService {
 
     private final IdentityUserRepository identityUserRepository;
     private final CustomerRepository customerRepository;
+    private final CustomerFamilyMemberRepository familyMemberRepository;
     private final MerchantRepository merchantRepository;
     private final CustomerMerchantCustomerRepository relationshipRepository;
     private final CustomerWalletAccountRepository customerWalletRepository;
@@ -51,14 +53,16 @@ public class CustomerWalletTransferService {
 
     public CustomerWalletTransferService(IdentityUserRepository identityUserRepository,
                                          CustomerRepository customerRepository,
+                                         CustomerFamilyMemberRepository familyMemberRepository,
                                          MerchantRepository merchantRepository,
-    CustomerMerchantCustomerRepository relationshipRepository,
-    CustomerWalletAccountRepository customerWalletRepository,
+                                         CustomerMerchantCustomerRepository relationshipRepository,
+                                         CustomerWalletAccountRepository customerWalletRepository,
                                          MerchantWalletRepository merchantWalletRepository,
                                          CustomerWalletTransactionRepository customerTransactionRepository,
                                          MerchantWalletTransactionRepository merchantTransactionRepository) {
         this.identityUserRepository = identityUserRepository;
         this.customerRepository = customerRepository;
+        this.familyMemberRepository = familyMemberRepository;
         this.merchantRepository = merchantRepository;
         this.relationshipRepository = relationshipRepository;
         this.customerWalletRepository = customerWalletRepository;
@@ -81,7 +85,8 @@ public class CustomerWalletTransferService {
         var existingTransaction = customerTransactionRepository
                 .findByPerformedByUserIdAndIdempotencyKey(customerUser.getId(), idempotencyKey);
         if (existingTransaction.isPresent()) {
-            return replay(existingTransaction.get(), merchantId, request.currency(), amount);
+            return replay(existingTransaction.get(), customerUser.getId(), merchantId,
+                    request.walletAccountId(), request.currency(), amount);
         }
 
         Merchant merchant = merchantRepository.findByIdForUpdate(merchantId)
@@ -90,15 +95,13 @@ public class CustomerWalletTransferService {
             throw new InvalidTransactionException("Merchant is not active");
         }
 
-        CustomerMerchantCustomer relationship = relationshipRepository.findForUpdate(merchantId, customerUserId)
+        CustomerWalletAccount customerWallet = requirePayableWallet(
+                customerUser.getId(), merchantId, request.walletAccountId());
+        CustomerMerchantCustomer relationship = relationshipRepository
+                .findForUpdate(merchantId, customerWallet.getCustomerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Customer wallet not found"));
         if (!"ACTIVE".equals(relationship.getStatus())) {
             throw new InvalidTransactionException("Customer is not active for this merchant");
-        }
-        CustomerWalletAccount customerWallet = customerWalletRepository.findForUpdate(merchantId, customerUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("Customer wallet not found"));
-        if (!"ACTIVE".equals(customerWallet.getStatus())) {
-            throw new InvalidTransactionException("Customer wallet is not active");
         }
         MerchantWallet merchantWallet = merchantWalletRepository.findByMerchantIdForUpdate(merchantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Merchant wallet not found"));
@@ -124,7 +127,8 @@ public class CustomerWalletTransferService {
         customerWallet.debit(amount);
         merchantWallet.recordCustomerSale(amount);
 
-        String transactionNumber = WalletTransactionNumberGenerator.generate(merchantId, customerUserId);
+        String transactionNumber = WalletTransactionNumberGenerator.generate(
+                merchantId, customerWallet.getCustomerId());
         CustomerWalletTransaction customerTransaction = customerTransactionRepository.save(
                 CustomerWalletTransaction.debit(customerWallet.getId(),
                         transactionNumber, amount, customerBefore, customerAfter, customerUserId,
@@ -140,9 +144,10 @@ public class CustomerWalletTransferService {
 
         log.info("Customer wallet transfer {} from user {} to merchant {}",
                 transactionNumber, customerUserId, merchantId);
-        return response(transactionNumber, merchantId, customerWallet.getId(), amount,
-                customerWallet.getCurrency(), customerTransaction.getStatus(), customerBefore, customerAfter,
-                merchantBefore, merchantAfter, merchantTransaction.getPaymentMethod(), customerTransaction.getCreatedAt());
+        return response(transactionNumber, merchantId, customerWallet.getId(), customerWallet.getCustomerId(),
+                customerUserId, amount, customerWallet.getCurrency(), customerTransaction.getStatus(),
+                customerBefore, customerAfter, merchantBefore, merchantAfter,
+                merchantTransaction.getPaymentMethod(), customerTransaction.getCreatedAt());
     }
 
     @Transactional(readOnly = true)
@@ -154,22 +159,29 @@ public class CustomerWalletTransferService {
         MerchantWalletTransaction merchantTransaction = merchantTransactionRepository
                 .findByTransactionNumber(transactionNumber)
                 .orElseThrow(() -> new IllegalStateException("Paired merchant transaction is missing"));
-        CustomerWalletAccount customerWallet = customerWalletRepository.findById(customerTransaction.getMerchantAccountId())
+        CustomerWalletAccount customerWallet = customerWalletRepository
+                .findById(customerTransaction.getMerchantAccountId())
                 .orElseThrow(() -> new IllegalStateException("Customer wallet for transfer is missing"));
         requireMatchingStatus(customerTransaction.getStatus(), merchantTransaction.getStatus());
         return response(transactionNumber, customerWallet.getMerchantId(), customerWallet.getId(),
+                customerWallet.getCustomerId(), customerUserId,
                 customerTransaction.getAmount(), customerWallet.getCurrency(), customerTransaction.getStatus(),
                 customerTransaction.getBalanceBefore(), customerTransaction.getBalanceAfter(),
                 merchantTransaction.getBalanceBefore(), merchantTransaction.getBalanceAfter(),
                 merchantTransaction.getPaymentMethod(), customerTransaction.getCreatedAt());
     }
 
-    private CustomerWalletTransferResponse replay(CustomerWalletTransaction existing, Long merchantId,
+    private CustomerWalletTransferResponse replay(CustomerWalletTransaction existing, Long performedByUserId,
+                                                  Long merchantId, Long requestedWalletAccountId,
                                                   String currency, BigDecimal amount) {
-        CustomerWalletAccount customerWallet = customerWalletRepository.findById(existing.getMerchantAccountId())
+        CustomerWalletAccount customerWallet = customerWalletRepository
+                .findById(existing.getMerchantAccountId())
                 .orElseThrow(() -> new IllegalStateException("Customer wallet for transfer is missing"));
         if (!TRANSFER_REFERENCE.equals(existing.getReferenceType())
                 || !merchantId.equals(customerWallet.getMerchantId())
+                || (requestedWalletAccountId != null
+                        ? !requestedWalletAccountId.equals(customerWallet.getId())
+                        : !performedByUserId.equals(customerWallet.getCustomerId()))
                 || amount.compareTo(existing.getAmount()) != 0
                 || !currency.equals(customerWallet.getCurrency())) {
             throw new InvalidTransactionException(HttpStatus.CONFLICT,
@@ -182,21 +194,43 @@ public class CustomerWalletTransferService {
             throw new IllegalStateException("Customer and merchant transfer idempotency keys do not match");
         }
         requireMatchingStatus(existing.getStatus(), merchantTransaction.getStatus());
-        return response(existing.getTransactionNumber(), merchantId, customerWallet.getId(), existing.getAmount(),
-                customerWallet.getCurrency(), existing.getStatus(), existing.getBalanceBefore(), existing.getBalanceAfter(),
+        return response(existing.getTransactionNumber(), merchantId, customerWallet.getId(),
+                customerWallet.getCustomerId(), performedByUserId, existing.getAmount(), customerWallet.getCurrency(),
+                existing.getStatus(), existing.getBalanceBefore(), existing.getBalanceAfter(),
                 merchantTransaction.getBalanceBefore(), merchantTransaction.getBalanceAfter(),
                 merchantTransaction.getPaymentMethod(), existing.getCreatedAt());
     }
 
     private static CustomerWalletTransferResponse response(String transactionNumber, Long merchantId,
-                                                           Long customerWalletId, BigDecimal amount, String currency,
+                                                           Long customerWalletId, Long walletOwnerUserId,
+                                                           Long performedByUserId, BigDecimal amount, String currency,
                                                            String status, BigDecimal customerBefore,
                                                            BigDecimal customerAfter,
                                                            BigDecimal merchantBefore, BigDecimal merchantAfter,
                                                            String paymentMethod, Instant createdAt) {
-        return new CustomerWalletTransferResponse(transactionNumber, merchantId, customerWalletId, amount, currency,
+        return new CustomerWalletTransferResponse(transactionNumber, merchantId, customerWalletId,
+                walletOwnerUserId, performedByUserId, amount, currency,
                 "DEBIT", "CREDIT", status, customerBefore, customerAfter, merchantBefore, merchantAfter,
                 paymentMethod, createdAt);
+    }
+
+    private CustomerWalletAccount requirePayableWallet(
+            Long performedByUserId, Long merchantId, Long requestedWalletAccountId) {
+        CustomerWalletAccount wallet = requestedWalletAccountId == null
+                ? customerWalletRepository.findForUpdate(merchantId, performedByUserId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Customer wallet not found"))
+                : customerWalletRepository.findByIdForUpdate(requestedWalletAccountId)
+                        .filter(existing -> merchantId.equals(existing.getMerchantId()))
+                        .orElseThrow(() -> new ResourceNotFoundException("Customer wallet not found"));
+        if (!"ACTIVE".equals(wallet.getStatus())) {
+            throw new InvalidTransactionException("Customer wallet is not active");
+        }
+        if (!performedByUserId.equals(wallet.getCustomerId())
+                && familyMemberRepository.findActiveWalletGrantForUpdate(
+                        performedByUserId, wallet.getId(), merchantId).isEmpty()) {
+            throw new ResourceNotFoundException("Customer wallet not found");
+        }
+        return wallet;
     }
 
     private static void requireMatchingStatus(String customerStatus, String merchantStatus) {

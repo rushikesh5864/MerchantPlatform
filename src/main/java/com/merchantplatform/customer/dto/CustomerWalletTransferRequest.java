@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 
 public record CustomerWalletTransferRequest(
         @NotNull
@@ -15,5 +16,6 @@ public record CustomerWalletTransferRequest(
         BigDecimal amount,
         @NotBlank
         @Pattern(regexp = "[A-Z]{3}", message = "must be a three-letter uppercase currency code")
-        String currency) {
+        String currency,
+        @Positive Long walletAccountId) {
 }

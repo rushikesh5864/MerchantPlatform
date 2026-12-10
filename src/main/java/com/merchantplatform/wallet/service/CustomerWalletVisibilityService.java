@@ -9,7 +9,10 @@ import com.merchantplatform.common.exception.ResourceNotFoundException;
 import com.merchantplatform.customer.repository.CustomerRepository;
 import com.merchantplatform.security.SecurityUtils;
 import com.merchantplatform.wallet.dto.CustomerWalletVisibilityResponse;
+import com.merchantplatform.wallet.dto.AccessibleWalletResponse;
+import com.merchantplatform.wallet.dto.MyWalletsResponse;
 import com.merchantplatform.wallet.repository.CustomerWalletAccountRepository;
+import com.merchantplatform.wallet.repository.CustomerWalletVisibilityRow;
 
 @Service
 public class CustomerWalletVisibilityService {
@@ -52,5 +55,39 @@ public class CustomerWalletVisibilityService {
                         row.getBalance(),
                         row.getCurrency()))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public MyWalletsResponse getMyWallets() {
+        Long customerUserId = SecurityUtils.currentUserId();
+        if (!customerRepository.existsByUserId(customerUserId)) {
+            throw new ResourceNotFoundException("Customer not found");
+        }
+
+        List<CustomerWalletVisibilityRow> walletRows =
+                walletRepository.findWalletVisibilityByCustomerUserId(customerUserId);
+        List<AccessibleWalletResponse> individualWallets = walletRows.stream()
+                .filter(row -> "INDIVIDUAL".equals(row.getWalletView()))
+                .map(row -> toAccessibleWallet(row, "OWN", null))
+                .toList();
+        List<AccessibleWalletResponse> familyWallets = walletRows.stream()
+                .filter(row -> "MEMBER_FAMILY".equals(row.getWalletView()))
+                .filter(row -> !customerUserId.equals(row.getFamilyOwnerUserId()))
+                .map(row -> toAccessibleWallet(row, "FAMILY", row.getFamilyName()))
+                .toList();
+
+        return new MyWalletsResponse(individualWallets, familyWallets);
+    }
+
+    private static AccessibleWalletResponse toAccessibleWallet(
+            CustomerWalletVisibilityRow row, String walletType, String familyName) {
+        return new AccessibleWalletResponse(
+                row.getWalletOwnerUserId(),
+                row.getWalletOwnerName(),
+                familyName,
+                row.getBusinessName(),
+                row.getBalance(),
+                row.getCurrency(),
+                walletType);
     }
 }

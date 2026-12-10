@@ -12,6 +12,11 @@ public record CustomerWalletTransactionHistoryResponse(
         Instant transactionDate,
         String description,
         String transactionReferenceNumber,
+        Long customerWalletId,
+        Long walletOwnerUserId,
         Long merchantId,
-        String merchantName) {
+        String merchantName,
+        Long performedByUserId,
+        String walletOwnerName,
+        String performedByName) {
 }

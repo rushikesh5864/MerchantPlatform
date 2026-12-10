@@ -280,6 +280,7 @@ CREATE TABLE app.customer_family_invitations (
     invited_by_user_id bigint NOT NULL,
     mobile_number character varying(20) NOT NULL,
     invited_user_id bigint,
+    relationship character varying(50) DEFAULT 'family'::character varying NOT NULL,
     status character varying(30) DEFAULT 'PENDING'::character varying NOT NULL,
     expires_at timestamp with time zone NOT NULL,
     accepted_at timestamp with time zone,
@@ -288,6 +289,15 @@ CREATE TABLE app.customer_family_invitations (
 
 
 ALTER TABLE app.customer_family_invitations OWNER TO postgres;
+
+CREATE TABLE app.customer_family_invitation_wallet_permissions (
+    invitation_id bigint NOT NULL,
+    wallet_account_id bigint NOT NULL,
+    CONSTRAINT customer_family_invitation_wallet_permissions_pkey
+        PRIMARY KEY (invitation_id, wallet_account_id)
+);
+
+ALTER TABLE app.customer_family_invitation_wallet_permissions OWNER TO postgres;
 
 --
 -- TOC entry 231 (class 1259 OID 16628)
@@ -2401,6 +2411,10 @@ CREATE INDEX idx_customer_family_invitations_family_status ON app.customer_famil
 
 CREATE INDEX idx_customer_family_invitations_mobile ON app.customer_family_invitations USING btree (mobile_number);
 
+CREATE UNIQUE INDEX uq_family_invitations_pending_user
+    ON app.customer_family_invitations USING btree (customer_family_id, invited_user_id)
+    WHERE status = 'PENDING' AND invited_user_id IS NOT NULL;
+
 
 --
 -- TOC entry 5104 (class 1259 OID 17212)
@@ -2875,6 +2889,14 @@ ALTER TABLE ONLY app.customer_family_invitations
 
 ALTER TABLE ONLY app.customer_family_invitations
     ADD CONSTRAINT customer_family_invitations_invited_user_id_fkey FOREIGN KEY (invited_user_id) REFERENCES app.identity_users(id);
+
+ALTER TABLE ONLY app.customer_family_invitation_wallet_permissions
+    ADD CONSTRAINT family_invitation_wallet_permissions_invitation_fkey
+    FOREIGN KEY (invitation_id) REFERENCES app.customer_family_invitations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY app.customer_family_invitation_wallet_permissions
+    ADD CONSTRAINT family_invitation_wallet_permissions_account_fkey
+    FOREIGN KEY (wallet_account_id) REFERENCES app.customer_wallet_accounts(id) ON DELETE CASCADE;
 
 
 --

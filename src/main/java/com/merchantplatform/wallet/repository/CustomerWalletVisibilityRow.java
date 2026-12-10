@@ -9,6 +9,7 @@ public interface CustomerWalletVisibilityRow {
     Long getFamilyOwnerUserId();
     Long getWalletAccountId();
     Long getWalletOwnerUserId();
+    String getWalletOwnerName();
     Long getMerchantId();
     String getMerchantCode();
     String getBusinessName();
