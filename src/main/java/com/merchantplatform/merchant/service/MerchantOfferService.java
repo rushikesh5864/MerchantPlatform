@@ -1,23 +1,30 @@
 package com.merchantplatform.merchant.service;
 
-import com.merchantplatform.merchant.dto.MerchantOfferRequest;
-import com.merchantplatform.merchant.dto.MerchantOfferResponse;
+import com.merchantplatform.merchant.dto.*;
 import com.merchantplatform.merchant.entity.Merchant;
 import com.merchantplatform.merchant.entity.MerchantOffer;
+import com.merchantplatform.merchant.repository.MerchantAddressRepository;
 import com.merchantplatform.merchant.repository.MerchantOfferRepository;
+import com.merchantplatform.merchant.repository.MerchantRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.List;
 
 @Slf4j
 @Service
 public class MerchantOfferService {
 
     private MerchantOfferRepository merchantOfferRepository;
+    private MerchantRepository merchantRepository;
+    private MerchantAddressRepository merchantAddressRepository;
 
-    public MerchantOfferService(MerchantOfferRepository merchantOfferRepository) {
+    public MerchantOfferService(MerchantOfferRepository merchantOfferRepository, MerchantRepository merchantRepository,
+                                MerchantAddressRepository merchantAddressRepository) {
         this.merchantOfferRepository = merchantOfferRepository;
+        this.merchantRepository = merchantRepository;
+        this.merchantAddressRepository = merchantAddressRepository;
     }
 
     public MerchantOfferResponse createOfferAgainstMerchantId(MerchantOfferRequest request) {
@@ -83,5 +90,47 @@ public class MerchantOfferService {
                 offer.getStatus(),
                 offer.getMerchantId()
         );
+    }
+
+
+    public ExploreMerchantWebsiteResponse exploreMerchantWebsiteAgainstMerchantId(Long merchantId) {
+        MerchantDto merchant = merchantRepository.findById(merchantId)
+                .map(m -> new MerchantDto(
+                        m.getId(),
+                        m.getCategoryId(),
+                        m.getOwnerUserId(),
+                        m.getMobileNumber(),
+                        m.getBusinessName(),
+                        m.getBusinessDescription(),
+                        m.getEmail(),
+                        m.getStatus(),
+                        m.getMerchantCode(),
+                        m.getQrCodePath()
+                ))
+                .orElseThrow(() -> new RuntimeException("Merchant not found for merchantId: " + merchantId));
+
+        AddressResponse addressResponse = merchantAddressRepository.findByMerchantIdAndPrimaryTrue(merchantId)
+                .map(address -> new AddressResponse(
+                        address.id(),
+                        address.addressLine1(),
+                        address.addressLine2(),
+                        address.city(),
+                        address.state(),
+                        address.pincode(),
+                        address.latitude(),
+                        address.longitude(),
+                        address.primary()
+                ))
+                .orElseThrow(() -> new RuntimeException("Address not found for merchantId: " + merchantId));
+
+        List<MerchantOfferDto> exploreMerchantWebsiteResponseList=
+                merchantOfferRepository.exploreMerchantWebsiteAgainstMerchantId(merchantId);
+
+        ExploreMerchantWebsiteResponse exploreMerchantWebsiteResponse = new ExploreMerchantWebsiteResponse();
+        exploreMerchantWebsiteResponse.setMerchantDto((merchant));
+        exploreMerchantWebsiteResponse.setAddressResponse(addressResponse);
+        exploreMerchantWebsiteResponse.setMerchantOfferDtoList(exploreMerchantWebsiteResponseList);
+
+        return exploreMerchantWebsiteResponse;
     }
 }
