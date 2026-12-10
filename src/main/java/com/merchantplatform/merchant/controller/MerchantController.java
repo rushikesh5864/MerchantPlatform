@@ -100,4 +100,14 @@ public class MerchantController {
                 ApiResponse.success("Offer fetch successfully",
                         offerService.getOfferAgainstMerchantId(merchantId)));
     }
+
+    @Operation(summary = "Explore merchant for website")
+    @GetMapping("/explore-merchant")
+    public ResponseEntity<ApiResponse<ExploreMerchantWebsiteResponse>> exploreMerchantWebsiteAgainstMerchantId(
+            @RequestParam Long merchantId) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                ApiResponse.success("Explore merchant website successfully",
+                        offerService.exploreMerchantWebsiteAgainstMerchantId(merchantId)));
+    }
+
 }
