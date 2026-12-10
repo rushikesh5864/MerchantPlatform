@@ -17,5 +17,6 @@ public record CustomerWalletTransferRequest(
         @NotBlank
         @Pattern(regexp = "[A-Z]{3}", message = "must be a three-letter uppercase currency code")
         String currency,
-        @Positive Long walletAccountId) {
+        @Positive Long walletAccountId,
+        @Positive Long staffId) {
 }

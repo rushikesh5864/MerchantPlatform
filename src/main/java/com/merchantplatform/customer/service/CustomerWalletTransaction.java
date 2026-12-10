@@ -55,6 +55,9 @@ public class CustomerWalletTransaction {
     @Column(name = "performed_by_user_id", nullable = false, updatable = false)
     private Long performedByUserId;
 
+    @Column(name = "staff_id", updatable = false)
+    private Long staffId;
+
     @Column(name = "reference_type", length = 50, updatable = false)
     private String referenceType;
 
@@ -112,7 +115,7 @@ public class CustomerWalletTransaction {
 
     public static CustomerWalletTransaction debit(Long walletId, String transactionNumber, BigDecimal amount,
                                                   BigDecimal balanceBefore, BigDecimal balanceAfter, Long actorId,
-                                                  Long merchantId, UUID idempotencyKey) {
+                                                  Long merchantId, Long staffId, UUID idempotencyKey) {
         CustomerWalletTransaction transaction = new CustomerWalletTransaction();
         transaction.merchantAccountId = walletId;
         transaction.transactionNumber = transactionNumber;
@@ -122,6 +125,7 @@ public class CustomerWalletTransaction {
         transaction.balanceBefore = balanceBefore;
         transaction.balanceAfter = balanceAfter;
         transaction.performedByUserId = actorId;
+        transaction.staffId = staffId;
         transaction.referenceType = "CUSTOMER_MERCHANT_TRANSFER";
         transaction.referenceId = merchantId;
         transaction.description = "Customer wallet transfer to merchant";

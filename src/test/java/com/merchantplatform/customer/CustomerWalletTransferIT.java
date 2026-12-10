@@ -48,6 +48,12 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
                 + "WHERE customer_id = ? AND merchant_id = ?", member.userId(), carWash.id());
         long memberSalonWalletId = queryLong("SELECT id FROM app.customer_wallet_accounts "
                 + "WHERE customer_id = ? AND merchant_id = ?", member.userId(), salon.id());
+        assertThat(update("INSERT INTO app.merchant_staff "
+                + "(id, merchant_id, user_id, role, status) "
+                + "VALUES (nextval('app.merchant_staff_id_seq'), ?, ?, 'MERCHANT_CASHIER', 'ACTIVE')",
+                carWash.id(), member.userId())).isEqualTo(1);
+        long cashierStaffId = queryLong("SELECT id FROM app.merchant_staff WHERE merchant_id = ? AND user_id = ?",
+                carWash.id(), member.userId());
 
         ResponseEntity<Map<String, Object>> addMember = send(
                 "POST", "/api/v1/customers/families/" + familyId + "/members",
@@ -114,26 +120,33 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
                 memberCarWashWalletId);
         UUID sharedWalletKey = UUID.randomUUID();
         ResponseEntity<Map<String, Object>> familyPayment = transfer(
-                carWash.id(), sharedWalletKey, "7.0000", "INR", member.token(), ownerCarWashWalletId);
+                carWash.id(), sharedWalletKey, "7.0000", "INR", member.token(),
+                ownerCarWashWalletId, cashierStaffId);
         assertThat(familyPayment.getStatusCode()).isEqualTo(HttpStatus.OK);
         Map<String, Object> familyResult = data(familyPayment);
         assertThat(transfer(carWash.id(), sharedWalletKey, "7.0000", "INR",
-                member.token(), ownerCarWashWalletId).getStatusCode()).isEqualTo(HttpStatus.OK);
+                member.token(), ownerCarWashWalletId, cashierStaffId).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(transfer(carWash.id(), sharedWalletKey, "7.0000", "INR",
+                member.token(), ownerCarWashWalletId).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(transfer(carWash.id(), sharedWalletKey, "7.0000", "INR",
                 member.token(), memberCarWashWalletId).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(((Number) familyResult.get("customerWalletId")).longValue()).isEqualTo(ownerCarWashWalletId);
         assertThat(((Number) familyResult.get("walletOwnerUserId")).longValue()).isEqualTo(owner.userId());
         assertThat(((Number) familyResult.get("performedByUserId")).longValue()).isEqualTo(member.userId());
+        assertThat(((Number) familyResult.get("staffId")).longValue()).isEqualTo(cashierStaffId);
         assertThat(balance("SELECT balance FROM app.customer_wallet_accounts WHERE id = ?", ownerCarWashWalletId))
                 .isEqualByComparingTo(ownerCarWashBefore.subtract(new BigDecimal("7.0000")));
         assertThat(balance("SELECT balance FROM app.customer_wallet_accounts WHERE id = ?", memberCarWashWalletId))
                 .isEqualByComparingTo(memberCarWashBefore);
         assertThat(queryLong("SELECT count(*) FROM app.customer_wallet_transactions "
-                + "WHERE transaction_number = ? AND merchant_account_id = ? AND performed_by_user_id = ?",
-                familyResult.get("transactionNumber"), ownerCarWashWalletId, member.userId())).isEqualTo(1);
+                + "WHERE transaction_number = ? AND merchant_account_id = ? AND performed_by_user_id = ? "
+                + "AND staff_id = ?",
+                familyResult.get("transactionNumber"), ownerCarWashWalletId, member.userId(), cashierStaffId))
+                .isEqualTo(1);
         assertThat(queryLong("SELECT count(*) FROM app.merchant_wallet_transactions "
-                + "WHERE transaction_number = ? AND customer_wallet_id = ? AND performed_by_user_id = ?",
-                familyResult.get("transactionNumber"), ownerCarWashWalletId, member.userId())).isEqualTo(1);
+                + "WHERE transaction_number = ? AND reference_id = ? AND performed_by_user_id = ? AND staff_id = ?",
+                familyResult.get("transactionNumber"), ownerCarWashWalletId, member.userId(), cashierStaffId))
+                .isEqualTo(1);
         ResponseEntity<Map<String, Object>> memberHistory = get("/api/v1/me/wallet/transactions", member.token());
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> memberHistoryRows =
@@ -144,6 +157,8 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
             assertThat(((Number) transaction.get("customerWalletId")).longValue()).isEqualTo(ownerCarWashWalletId);
             assertThat(((Number) transaction.get("walletOwnerUserId")).longValue()).isEqualTo(owner.userId());
             assertThat(((Number) transaction.get("performedByUserId")).longValue()).isEqualTo(member.userId());
+            assertThat(((Number) transaction.get("staffId")).longValue()).isEqualTo(cashierStaffId);
+            assertThat(transaction.get("staffName")).isEqualTo("Family Wallet Member");
             assertThat(transaction.get("description"))
                     .isEqualTo("Payment of \u20B97 made using Family Wallet Owner's wallet");
         });
@@ -169,6 +184,8 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
             assertThat(transaction.get("customerName")).isEqualTo("Family Wallet Member");
             assertThat(transaction.get("performedByName")).isEqualTo("Family Wallet Member");
             assertThat(transaction.get("walletOwnerName")).isEqualTo("Family Wallet Owner");
+            assertThat(((Number) transaction.get("staffId")).longValue()).isEqualTo(cashierStaffId);
+            assertThat(transaction.get("staffName")).isEqualTo("Family Wallet Member");
             assertThat(((Number) transaction.get("walletOwnerUserId")).longValue()).isEqualTo(owner.userId());
             assertThat(transaction.get("description"))
                     .isEqualTo("Payment made by Family Wallet Member using Family Wallet Owner's family wallet");
@@ -178,8 +195,14 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
         assertThat(transferDetails.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(((Number) data(transferDetails).get("walletOwnerUserId")).longValue()).isEqualTo(owner.userId());
 
+        assertThat(update("UPDATE app.merchant_staff SET status = 'INACTIVE' WHERE id = ?", cashierStaffId))
+                .isEqualTo(1);
+        assertThat(transfer(carWash.id(), UUID.randomUUID(), "1.0000", "INR",
+                member.token(), ownerCarWashWalletId, cashierStaffId).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(transfer(salon.id(), UUID.randomUUID(), "1.0000", "INR",
                 member.token(), ownerSalonWalletId).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(transfer(salon.id(), UUID.randomUUID(), "1.0000", "INR",
+                member.token(), memberSalonWalletId, cashierStaffId).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(transfer(salon.id(), UUID.randomUUID(), "1.0000", "INR",
                 member.token(), memberSalonWalletId).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
@@ -622,6 +645,12 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
 
     private ResponseEntity<Map<String, Object>> transfer(Long merchantId, UUID idempotencyKey, String amount,
                                                          String currency, String token, Long walletAccountId) {
+        return transfer(merchantId, idempotencyKey, amount, currency, token, walletAccountId, null);
+    }
+
+    private ResponseEntity<Map<String, Object>> transfer(Long merchantId, UUID idempotencyKey, String amount,
+                                                         String currency, String token, Long walletAccountId,
+                                                         Long staffId) {
         var spec = client().post()
                 .uri("/api/v1/me/wallet/merchants/" + merchantId + "/transfers")
                 .header("Idempotency-Key", idempotencyKey.toString());
@@ -633,6 +662,9 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
         requestBody.put("currency", currency);
         if (walletAccountId != null) {
             requestBody.put("walletAccountId", walletAccountId);
+        }
+        if (staffId != null) {
+            requestBody.put("staffId", staffId);
         }
         return spec.body(requestBody)
                 .retrieve().onStatus(status -> true, (request, response) -> { }).toEntity(JSON_MAP);
