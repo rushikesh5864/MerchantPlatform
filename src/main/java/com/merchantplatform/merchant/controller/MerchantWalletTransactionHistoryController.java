@@ -49,4 +49,19 @@ public class MerchantWalletTransactionHistoryController {
         return ResponseEntity.ok(ApiResponse.success(historyService.merchantHistory(
                 merchantId, transactionType, status, fromDate, toDate, page, size)));
     }
+
+    @Operation(summary = "Get a merchant's paginated transaction history for a customer")
+    @GetMapping("/customers/{customerUserId}")
+    public ResponseEntity<ApiResponse<PageResponse<MerchantWalletTransactionHistoryResponse>>> customerHistory(
+            @PathVariable @Positive Long merchantId,
+            @PathVariable @Positive Long customerUserId,
+            @RequestParam(required = false) String transactionType,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant toDate,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return ResponseEntity.ok(ApiResponse.success(historyService.merchantCustomerHistory(
+                merchantId, customerUserId, transactionType, status, fromDate, toDate, page, size)));
+    }
 }

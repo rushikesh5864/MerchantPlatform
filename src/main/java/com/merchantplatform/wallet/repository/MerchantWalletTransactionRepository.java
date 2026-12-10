@@ -26,7 +26,14 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
                    mwt.transaction_reference_number AS "transactionReferenceNumber",
                    mwt.payment_method AS "paymentMethod",
                    customer.user_id AS "customerUserId",
-                   customer.name AS "customerName",
+                   COALESCE(NULLIF(TRIM(CONCAT_WS(' ', initiator.first_name, initiator.last_name)), ''),
+                            initiator_customer.name, customer.name) AS "customerName",
+                   NULLIF(TRIM(CONCAT_WS(' ', initiator.first_name, initiator.last_name)), '')
+                       AS "performedByName",
+                   cwa.customer_id AS "walletOwnerUserId",
+                   COALESCE(NULLIF(TRIM(CONCAT_WS(' ', wallet_owner.first_name, wallet_owner.last_name)), ''),
+                            customer.name) AS "walletOwnerName",
+                   mwt.performed_by_user_id AS "performedByUserId",
                    customer_user.mobile_number AS "customerMobileNumber"
             FROM app.merchant_wallet_transactions mwt
             JOIN app.merchant_wallets mw ON mw.id = mwt.merchant_wallet_id
@@ -40,7 +47,11 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
                             THEN mwt.reference_id END)
             LEFT JOIN app.customers customer ON customer.user_id = cwa.customer_id
             LEFT JOIN app.identity_users customer_user ON customer_user.id = cwa.customer_id
+            LEFT JOIN app.identity_users wallet_owner ON wallet_owner.id = cwa.customer_id
+            LEFT JOIN app.identity_users initiator ON initiator.id = mwt.performed_by_user_id
+            LEFT JOIN app.customers initiator_customer ON initiator_customer.user_id = mwt.performed_by_user_id
             WHERE mw.merchant_id = :merchantId
+              AND (CAST(:customerUserId AS bigint) IS NULL OR cwa.customer_id = :customerUserId)
               AND (CAST(:transactionType AS varchar) IS NULL
                    OR mwt.transaction_type = :transactionType
                    OR mwt.reference_type = :transactionType)
@@ -50,10 +61,19 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
             ORDER BY mwt.created_at DESC, mwt.id DESC
             """,
             countQuery = """
-            SELECT count(*)
+            SELECT count(DISTINCT mwt.id)
             FROM app.merchant_wallet_transactions mwt
             JOIN app.merchant_wallets mw ON mw.id = mwt.merchant_wallet_id
+            LEFT JOIN app.customer_wallet_transactions cwt
+                   ON cwt.transaction_number = mwt.transaction_number
+            LEFT JOIN app.customer_wallet_accounts cwa
+                   ON cwa.id = COALESCE(cwt.merchant_account_id,
+                       CASE WHEN mwt.reference_type IN ('CUSTOMER_WALLET_TOP_UP',
+                                                       'CUSTOMER_WALLET_PROMOTIONAL_BONUS',
+                                                       'CUSTOMER_MERCHANT_TRANSFER')
+                            THEN mwt.reference_id END)
             WHERE mw.merchant_id = :merchantId
+              AND (CAST(:customerUserId AS bigint) IS NULL OR cwa.customer_id = :customerUserId)
               AND (CAST(:transactionType AS varchar) IS NULL
                    OR mwt.transaction_type = :transactionType
                    OR mwt.reference_type = :transactionType)
@@ -63,6 +83,7 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
             """,
             nativeQuery = true)
     Page<MerchantHistoryRow> findHistory(@Param("merchantId") Long merchantId,
+                                         @Param("customerUserId") Long customerUserId,
                                          @Param("transactionType") String transactionType,
                                          @Param("status") String status,
                                          @Param("fromDate") Instant fromDate,
@@ -124,6 +145,14 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
         Long getCustomerUserId();
 
         String getCustomerName();
+
+        String getPerformedByName();
+
+        Long getWalletOwnerUserId();
+
+        String getWalletOwnerName();
+
+        Long getPerformedByUserId();
 
         String getCustomerMobileNumber();
     }

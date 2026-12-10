@@ -31,6 +31,10 @@ public interface CustomerWalletAccountRepository extends JpaRepository<CustomerW
     Optional<CustomerWalletAccount> findForUpdate(@Param("merchantId") Long merchantId,
                                                   @Param("customerUserId") Long customerUserId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select wallet from CustomerWalletAccount wallet where wallet.id = :walletAccountId")
+    Optional<CustomerWalletAccount> findByIdForUpdate(@Param("walletAccountId") Long walletAccountId);
+
     List<CustomerWalletAccount> findByIdInAndCustomerIdAndStatus(
             List<Long> ids, Long customerId, String status);
 
@@ -67,7 +71,9 @@ public interface CustomerWalletAccountRepository extends JpaRepository<CustomerW
                    business_name AS "businessName",
                    account_type AS "accountType",
                    balance AS "balance",
-                   currency AS "currency"
+                   currency AS "currency",
+                   NULLIF(TRIM(CONCAT_WS(' ', wallet_owner.first_name, wallet_owner.last_name)), '')
+                       AS "walletOwnerName"
               FROM (
                     SELECT 'INDIVIDUAL'::varchar AS wallet_view,
                            NULL::bigint AS customer_family_id,
@@ -132,6 +138,7 @@ public interface CustomerWalletAccountRepository extends JpaRepository<CustomerW
                        AND family.status = 'ACTIVE'
                        AND wallet.status = 'ACTIVE'
                    ) wallet_views
+              JOIN app.identity_users wallet_owner ON wallet_owner.id = wallet_views.wallet_owner_user_id
              ORDER BY wallet_view, customer_family_id NULLS FIRST, business_name, wallet_account_id
             """, nativeQuery = true)
     List<CustomerWalletVisibilityRow> findWalletVisibilityByCustomerUserId(

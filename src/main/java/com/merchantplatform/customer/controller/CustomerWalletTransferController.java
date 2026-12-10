@@ -39,7 +39,7 @@ public class CustomerWalletTransferController {
         this.transferService = transferService;
     }
 
-    @Operation(summary = "Transfer funds from the authenticated customer's merchant-specific wallet")
+    @Operation(summary = "Pay a merchant from the customer's own or explicitly shared family wallet")
     @PostMapping("/merchants/{merchantId}/transfers")
     public ResponseEntity<ApiResponse<CustomerWalletTransferResponse>> transfer(
             @PathVariable @Positive Long merchantId,

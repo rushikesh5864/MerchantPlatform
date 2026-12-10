@@ -15,6 +15,7 @@ import com.merchantplatform.common.response.ApiResponse;
 import com.merchantplatform.customer.service.CustomerFamilyService;
 import com.merchantplatform.customer.service.CustomerService;
 import com.merchantplatform.wallet.dto.CustomerWalletVisibilityResponse;
+import com.merchantplatform.wallet.dto.MyWalletsResponse;
 import com.merchantplatform.wallet.service.CustomerWalletVisibilityService;
 import java.util.List;
 
@@ -51,12 +52,40 @@ public class CustomerController {
         return ResponseEntity.ok(ApiResponse.success(familyService.getMyMembers()));
     }
 
+    @Operation(summary = "List families the authenticated customer has actively joined")
+    @GetMapping({"/families/me/joined", "/families/me/memberships"})
+    public ResponseEntity<ApiResponse<CustomerJoinedFamiliesResponse>> getMyFamilyMemberships() {
+        return ResponseEntity.ok(ApiResponse.success(familyService.getMyFamilyMemberships()));
+    }
+
     @Operation(summary = "Add members to the authenticated customer's family")
     @PostMapping("/families/me/members")
     public ResponseEntity<ApiResponse<List<FamilyMemberResponse>>> addMembersToMyFamily(
             @Valid @RequestBody AddFamilyMembersRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                ApiResponse.success("Family members added", familyService.addMyMembers(request.members())));
+                ApiResponse.success("Family members processed", familyService.addMyMembers(request.members())));
+    }
+
+    @Operation(summary = "List pending family invitations for the authenticated customer")
+    @GetMapping("/families/me/invitations")
+    public ResponseEntity<ApiResponse<List<FamilyInvitationResponse>>> getMyFamilyInvitations() {
+        return ResponseEntity.ok(ApiResponse.success(familyService.getMyPendingInvitations()));
+    }
+
+    @Operation(summary = "Accept a pending family invitation")
+    @PostMapping("/families/me/invitations/{invitationId}/accept")
+    public ResponseEntity<ApiResponse<FamilyInvitationResponse>> acceptFamilyInvitation(
+            @PathVariable Long invitationId) {
+        return ResponseEntity.ok(ApiResponse.success("Family invitation accepted",
+                familyService.respondToInvitation(invitationId, true)));
+    }
+
+    @Operation(summary = "Reject a pending family invitation")
+    @PostMapping("/families/me/invitations/{invitationId}/reject")
+    public ResponseEntity<ApiResponse<FamilyInvitationResponse>> rejectFamilyInvitation(
+            @PathVariable Long invitationId) {
+        return ResponseEntity.ok(ApiResponse.success("Family invitation rejected",
+                familyService.respondToInvitation(invitationId, false)));
     }
 
     @Operation(summary = "Remove a member from the authenticated customer's family")
@@ -138,6 +167,12 @@ public class CustomerController {
     public ResponseEntity<ApiResponse<List<CustomerWalletVisibilityResponse>>> getWalletVisibility() {
         return ResponseEntity.ok(ApiResponse.success(
                 walletVisibilityService.getWalletsForCurrentCustomer()));
+    }
+
+    @Operation(summary = "Get the authenticated customer's individual and authorized family wallets")
+    @GetMapping("/me/wallets")
+    public ResponseEntity<ApiResponse<MyWalletsResponse>> getMyWallets() {
+        return ResponseEntity.ok(ApiResponse.success(walletVisibilityService.getMyWallets()));
     }
 
     @Operation(summary = "Search all customers by name or phone number")

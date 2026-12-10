@@ -50,6 +50,19 @@ public class WalletTransactionHistoryService {
     @Transactional(readOnly = true)
     public PageResponse<CustomerWalletTransactionHistoryResponse> customerHistory(
             String transactionType, String status, Instant fromDate, Instant toDate, int page, int size) {
+        return customerHistory(null, transactionType, status, fromDate, toDate, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<CustomerWalletTransactionHistoryResponse> customerHistoryForMerchant(
+            Long merchantId, String transactionType, String status, Instant fromDate, Instant toDate,
+            int page, int size) {
+        return customerHistory(merchantId, transactionType, status, fromDate, toDate, page, size);
+    }
+
+    private PageResponse<CustomerWalletTransactionHistoryResponse> customerHistory(
+            Long merchantId, String transactionType, String status, Instant fromDate, Instant toDate,
+            int page, int size) {
         Long customerUserId = SecurityUtils.currentUserId();
         IdentityUser customerUser = identityUserRepository.findById(customerUserId)
                 .filter(user -> user.getStatus() == UserStatus.ACTIVE)
@@ -60,13 +73,18 @@ public class WalletTransactionHistoryService {
         validateDateRange(fromDate, toDate);
 
         Page<CustomerWalletTransactionRepository.CustomerHistoryRow> transactions =
-                customerTransactionRepository.findHistory(customer.getUserId(), normalize(transactionType),
+                customerTransactionRepository.findHistory(customer.getUserId(), merchantId, normalize(transactionType),
                         normalize(status), fromDate, toDate, PageRequest.of(page, size));
         return PageResponse.from(transactions, transaction -> new CustomerWalletTransactionHistoryResponse(
-                transaction.getTransactionNumber(), transaction.getTransactionType(), transaction.getReferenceType(),
+                transaction.getTransactionNumber(), historyTransactionType(
+                        transaction.getTransactionType(), transaction.getReferenceType(),
+                        transaction.getWalletOwnerUserId(), transaction.getPerformedByUserId()),
+                transaction.getReferenceType(),
                 transaction.getAmount(), transaction.getStatus(), transaction.getTransactionDate(),
-                transaction.getDescription(), transaction.getTransactionReferenceNumber(),
-                transaction.getMerchantId(), transaction.getMerchantName()));
+                customerTransactionDescription(transaction, customerUserId), transaction.getTransactionReferenceNumber(),
+                transaction.getCustomerWalletId(), transaction.getWalletOwnerUserId(),
+                transaction.getMerchantId(), transaction.getMerchantName(), transaction.getPerformedByUserId(),
+                transaction.getWalletOwnerName(), transaction.getPerformedByName()));
     }
 
     @Transactional(readOnly = true)
@@ -77,14 +95,81 @@ public class WalletTransactionHistoryService {
         validateDateRange(fromDate, toDate);
 
         Page<MerchantWalletTransactionRepository.MerchantHistoryRow> transactions =
-                merchantTransactionRepository.findHistory(merchantId, normalize(transactionType),
+                merchantTransactionRepository.findHistory(merchantId, null, normalize(transactionType),
                         normalize(status), fromDate, toDate, PageRequest.of(page, size));
         return PageResponse.from(transactions, transaction -> new MerchantWalletTransactionHistoryResponse(
-                transaction.getTransactionNumber(), transaction.getTransactionType(), transaction.getReferenceType(),
+                transaction.getTransactionNumber(), historyTransactionType(
+                        transaction.getTransactionType(), transaction.getReferenceType(),
+                        transaction.getWalletOwnerUserId(), transaction.getPerformedByUserId()),
+                transaction.getReferenceType(),
                 transaction.getAmount(), transaction.getStatus(), transaction.getTransactionDate(),
-                transaction.getDescription(), transaction.getTransactionReferenceNumber(),
+                merchantTransactionDescription(transaction), transaction.getTransactionReferenceNumber(),
                 transaction.getPaymentMethod(), transaction.getCustomerUserId(), transaction.getCustomerName(),
-                transaction.getCustomerMobileNumber()));
+                transaction.getCustomerMobileNumber(), transaction.getWalletOwnerUserId(),
+                transaction.getWalletOwnerName(), transaction.getPerformedByUserId(),
+                transaction.getPerformedByName()));
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<MerchantWalletTransactionHistoryResponse> merchantCustomerHistory(
+            Long merchantId, Long customerUserId, String transactionType, String status,
+            Instant fromDate, Instant toDate, int page, int size) {
+        validateDateRange(fromDate, toDate);
+
+        Page<MerchantWalletTransactionRepository.MerchantHistoryRow> transactions =
+                merchantTransactionRepository.findHistory(merchantId, customerUserId, normalize(transactionType),
+                        normalize(status), fromDate, toDate, PageRequest.of(page, size));
+        return PageResponse.from(transactions, transaction -> new MerchantWalletTransactionHistoryResponse(
+                transaction.getTransactionNumber(), historyTransactionType(
+                        transaction.getTransactionType(), transaction.getReferenceType(),
+                        transaction.getWalletOwnerUserId(), transaction.getPerformedByUserId()),
+                transaction.getReferenceType(),
+                transaction.getAmount(), transaction.getStatus(), transaction.getTransactionDate(),
+                merchantTransactionDescription(transaction), transaction.getTransactionReferenceNumber(),
+                transaction.getPaymentMethod(), transaction.getCustomerUserId(), transaction.getCustomerName(),
+                transaction.getCustomerMobileNumber(), transaction.getWalletOwnerUserId(),
+                transaction.getWalletOwnerName(), transaction.getPerformedByUserId(),
+                transaction.getPerformedByName()));
+    }
+
+    private static String historyTransactionType(
+            String transactionType, String referenceType, Long walletOwnerUserId, Long performedByUserId) {
+        return "CUSTOMER_MERCHANT_TRANSFER".equals(referenceType)
+                && walletOwnerUserId != null
+                && !walletOwnerUserId.equals(performedByUserId)
+                ? "PAYMENT"
+                : transactionType;
+    }
+
+    private static String customerTransactionDescription(
+            CustomerWalletTransactionRepository.CustomerHistoryRow transaction, Long viewerUserId) {
+        if (!"CUSTOMER_MERCHANT_TRANSFER".equals(transaction.getReferenceType())
+                || transaction.getWalletOwnerUserId().equals(transaction.getPerformedByUserId())
+                || transaction.getWalletOwnerName() == null || transaction.getPerformedByName() == null) {
+            return transaction.getDescription();
+        }
+        String amount = formatAmount(transaction.getAmount(), transaction.getCurrency());
+        if (viewerUserId.equals(transaction.getPerformedByUserId())) {
+            return "Payment of " + amount + " made using " + transaction.getWalletOwnerName() + "'s wallet";
+        }
+        return amount + " payment made by " + transaction.getPerformedByName() + " using your wallet";
+    }
+
+    private static String merchantTransactionDescription(
+            MerchantWalletTransactionRepository.MerchantHistoryRow transaction) {
+        if (!"CUSTOMER_MERCHANT_TRANSFER".equals(transaction.getReferenceType())
+                || transaction.getWalletOwnerUserId() == null
+                || transaction.getWalletOwnerUserId().equals(transaction.getPerformedByUserId())
+                || transaction.getCustomerName() == null || transaction.getWalletOwnerName() == null) {
+            return transaction.getDescription();
+        }
+        return "Payment made by " + transaction.getCustomerName() + " using "
+                + transaction.getWalletOwnerName() + "'s family wallet";
+    }
+
+    private static String formatAmount(java.math.BigDecimal amount, String currency) {
+        String amountValue = amount.stripTrailingZeros().toPlainString();
+        return "INR".equals(currency) ? "\u20B9" + amountValue : currency + " " + amountValue;
     }
 
     private static void validateDateRange(Instant fromDate, Instant toDate) {

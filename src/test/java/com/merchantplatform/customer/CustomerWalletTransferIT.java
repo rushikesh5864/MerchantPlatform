@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,6 +27,162 @@ import com.merchantplatform.support.AbstractPostgresIT;
 class CustomerWalletTransferIT extends AbstractPostgresIT {
 
     private static final String REGISTRATION_PIN = "1234";
+
+    @Test
+    void familyMemberCanPayOnlyFromExplicitlySharedMerchantWallet() throws SQLException {
+        ApprovedMerchant carWash = approvedMerchant("Family Car Wash");
+        ApprovedMerchant salon = approvedMerchant("Family Salon");
+        Customer owner = customer("Family Wallet Owner");
+        Customer member = customer("Family Wallet Member");
+        topUp(carWash, owner.userId(), "50.0000");
+        topUp(salon, owner.userId(), "50.0000");
+        topUp(carWash, member.userId(), "5.0000");
+        topUp(salon, member.userId(), "5.0000");
+
+        long familyId = queryLong("SELECT id FROM app.customer_families WHERE owner_user_id = ?", owner.userId());
+        long ownerCarWashWalletId = queryLong("SELECT id FROM app.customer_wallet_accounts "
+                + "WHERE customer_id = ? AND merchant_id = ?", owner.userId(), carWash.id());
+        long ownerSalonWalletId = queryLong("SELECT id FROM app.customer_wallet_accounts "
+                + "WHERE customer_id = ? AND merchant_id = ?", owner.userId(), salon.id());
+        long memberCarWashWalletId = queryLong("SELECT id FROM app.customer_wallet_accounts "
+                + "WHERE customer_id = ? AND merchant_id = ?", member.userId(), carWash.id());
+        long memberSalonWalletId = queryLong("SELECT id FROM app.customer_wallet_accounts "
+                + "WHERE customer_id = ? AND merchant_id = ?", member.userId(), salon.id());
+
+        ResponseEntity<Map<String, Object>> addMember = send(
+                "POST", "/api/v1/customers/families/" + familyId + "/members",
+                Map.of("members", List.of(Map.of(
+                        "name", "Family Wallet Member",
+                        "mobNo", member.mobile(),
+                        "relation", "Sibling"))),
+                owner.token());
+        assertThat(addMember.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> invitationResults = (List<Map<String, Object>>) data(addMember);
+        long invitationId = ((Number) invitationResults.get(0).get("invitationId")).longValue();
+        assertThat(invitationResults.get(0).get("status")).isEqualTo("PENDING");
+        assertThat(transfer(carWash.id(), UUID.randomUUID(), "1.0000", "INR",
+                member.token(), ownerCarWashWalletId).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(send("POST", "/api/v1/customers/families/me/invitations/"
+                + invitationId + "/accept", null, member.token()).getStatusCode()).isEqualTo(HttpStatus.OK);
+        long familyMemberId = queryLong("SELECT id FROM app.customer_family_members "
+                + "WHERE customer_family_id = ? AND user_id = ?", familyId, member.userId());
+        assertThat(send("PUT", "/api/v1/customers/families/" + familyId
+                        + "/members/" + familyMemberId + "/wallet-permissions",
+                Map.of("walletAccountIds", List.of(ownerCarWashWalletId)), owner.token())
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<Map<String, Object>> visibility = get(
+                "/api/v1/customers/wallet-visibility", member.token());
+        assertThat(visibility.getStatusCode()).isEqualTo(HttpStatus.OK);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> visibleWallets = (List<Map<String, Object>>) data(visibility);
+        assertThat(visibleWallets).anySatisfy(wallet -> {
+            assertThat(((Number) wallet.get("walletAccountId")).longValue()).isEqualTo(ownerCarWashWalletId);
+            assertThat(wallet.get("walletView")).isEqualTo("MEMBER_FAMILY");
+        });
+        assertThat(visibleWallets).noneMatch(wallet ->
+                ((Number) wallet.get("walletOwnerUserId")).longValue() == owner.userId()
+                        && ((Number) wallet.get("walletAccountId")).longValue() == ownerSalonWalletId);
+
+        Map<String, Object> accessibleWallets = data(get("/api/v1/customers/me/wallets", member.token()));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> individualWallets =
+                (List<Map<String, Object>>) accessibleWallets.get("individualWallets");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> familyWallets =
+                (List<Map<String, Object>>) accessibleWallets.get("familyWallets");
+        assertThat(individualWallets).hasSize(2).allSatisfy(wallet -> {
+            assertThat(wallet.get("walletOwnerId")).isEqualTo(member.userId());
+            assertThat(wallet.get("walletOwnerName")).isEqualTo("Family Wallet Member");
+            assertThat(wallet.get("walletType")).isEqualTo("OWN");
+        });
+        assertThat(familyWallets).singleElement().satisfies(wallet -> {
+            assertThat(wallet.get("walletOwnerId")).isEqualTo(owner.userId());
+            assertThat(wallet.get("walletOwnerName")).isEqualTo("Family Wallet Owner");
+            assertThat(wallet.get("familyName")).isEqualTo("Family Wallet Owner's Family");
+            assertThat(wallet.get("merchantName")).isEqualTo("Family Car Wash");
+            assertThat(wallet.get("walletType")).isEqualTo("FAMILY");
+        });
+        Map<String, Object> ownerAccessibleWallets =
+                data(get("/api/v1/customers/me/wallets", owner.token()));
+        assertThat((List<?>) ownerAccessibleWallets.get("familyWallets")).isEmpty();
+
+        BigDecimal ownerCarWashBefore = balance("SELECT balance FROM app.customer_wallet_accounts WHERE id = ?",
+                ownerCarWashWalletId);
+        BigDecimal memberCarWashBefore = balance("SELECT balance FROM app.customer_wallet_accounts WHERE id = ?",
+                memberCarWashWalletId);
+        UUID sharedWalletKey = UUID.randomUUID();
+        ResponseEntity<Map<String, Object>> familyPayment = transfer(
+                carWash.id(), sharedWalletKey, "7.0000", "INR", member.token(), ownerCarWashWalletId);
+        assertThat(familyPayment.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map<String, Object> familyResult = data(familyPayment);
+        assertThat(transfer(carWash.id(), sharedWalletKey, "7.0000", "INR",
+                member.token(), ownerCarWashWalletId).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(transfer(carWash.id(), sharedWalletKey, "7.0000", "INR",
+                member.token(), memberCarWashWalletId).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(((Number) familyResult.get("customerWalletId")).longValue()).isEqualTo(ownerCarWashWalletId);
+        assertThat(((Number) familyResult.get("walletOwnerUserId")).longValue()).isEqualTo(owner.userId());
+        assertThat(((Number) familyResult.get("performedByUserId")).longValue()).isEqualTo(member.userId());
+        assertThat(balance("SELECT balance FROM app.customer_wallet_accounts WHERE id = ?", ownerCarWashWalletId))
+                .isEqualByComparingTo(ownerCarWashBefore.subtract(new BigDecimal("7.0000")));
+        assertThat(balance("SELECT balance FROM app.customer_wallet_accounts WHERE id = ?", memberCarWashWalletId))
+                .isEqualByComparingTo(memberCarWashBefore);
+        assertThat(queryLong("SELECT count(*) FROM app.customer_wallet_transactions "
+                + "WHERE transaction_number = ? AND merchant_account_id = ? AND performed_by_user_id = ?",
+                familyResult.get("transactionNumber"), ownerCarWashWalletId, member.userId())).isEqualTo(1);
+        assertThat(queryLong("SELECT count(*) FROM app.merchant_wallet_transactions "
+                + "WHERE transaction_number = ? AND customer_wallet_id = ? AND performed_by_user_id = ?",
+                familyResult.get("transactionNumber"), ownerCarWashWalletId, member.userId())).isEqualTo(1);
+        ResponseEntity<Map<String, Object>> memberHistory = get("/api/v1/me/wallet/transactions", member.token());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> memberHistoryRows =
+                (List<Map<String, Object>>) data(memberHistory).get("content");
+        assertThat(memberHistoryRows).anySatisfy(transaction -> {
+            assertThat(transaction.get("transactionNumber")).isEqualTo(familyResult.get("transactionNumber"));
+            assertThat(transaction.get("transactionType")).isEqualTo("PAYMENT");
+            assertThat(((Number) transaction.get("customerWalletId")).longValue()).isEqualTo(ownerCarWashWalletId);
+            assertThat(((Number) transaction.get("walletOwnerUserId")).longValue()).isEqualTo(owner.userId());
+            assertThat(((Number) transaction.get("performedByUserId")).longValue()).isEqualTo(member.userId());
+            assertThat(transaction.get("description"))
+                    .isEqualTo("Payment of \u20B97 made using Family Wallet Owner's wallet");
+        });
+        ResponseEntity<Map<String, Object>> ownerHistory = get("/api/v1/me/wallet/transactions", owner.token());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> ownerHistoryRows =
+                (List<Map<String, Object>>) data(ownerHistory).get("content");
+        assertThat(ownerHistoryRows).anySatisfy(transaction -> {
+            assertThat(transaction.get("transactionNumber")).isEqualTo(familyResult.get("transactionNumber"));
+            assertThat(transaction.get("transactionType")).isEqualTo("PAYMENT");
+            assertThat(((Number) transaction.get("performedByUserId")).longValue()).isEqualTo(member.userId());
+            assertThat(transaction.get("description"))
+                    .isEqualTo("\u20B97 payment made by Family Wallet Member using your wallet");
+        });
+        ResponseEntity<Map<String, Object>> merchantHistory = get(
+                "/api/v1/merchants/" + carWash.id() + "/wallet/transactions", carWash.token());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> merchantHistoryRows =
+                (List<Map<String, Object>>) data(merchantHistory).get("content");
+        assertThat(merchantHistoryRows).anySatisfy(transaction -> {
+            assertThat(transaction.get("transactionNumber")).isEqualTo(familyResult.get("transactionNumber"));
+            assertThat(transaction.get("transactionType")).isEqualTo("PAYMENT");
+            assertThat(transaction.get("customerName")).isEqualTo("Family Wallet Member");
+            assertThat(transaction.get("performedByName")).isEqualTo("Family Wallet Member");
+            assertThat(transaction.get("walletOwnerName")).isEqualTo("Family Wallet Owner");
+            assertThat(((Number) transaction.get("walletOwnerUserId")).longValue()).isEqualTo(owner.userId());
+            assertThat(transaction.get("description"))
+                    .isEqualTo("Payment made by Family Wallet Member using Family Wallet Owner's family wallet");
+        });
+        ResponseEntity<Map<String, Object>> transferDetails = get(
+                "/api/v1/me/wallet/transfers/" + familyResult.get("transactionNumber"), member.token());
+        assertThat(transferDetails.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(((Number) data(transferDetails).get("walletOwnerUserId")).longValue()).isEqualTo(owner.userId());
+
+        assertThat(transfer(salon.id(), UUID.randomUUID(), "1.0000", "INR",
+                member.token(), ownerSalonWalletId).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(transfer(salon.id(), UUID.randomUUID(), "1.0000", "INR",
+                member.token(), memberSalonWalletId).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
 
     @Test
     void transferDebitsCustomerAndCreditsMerchantWithPairedLedgerEntries() throws SQLException {
@@ -435,7 +592,7 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
         assertThat(registration.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         String token = (String) data(registration).get("accessToken");
         return new Customer(queryLong("SELECT id FROM app.identity_users WHERE mobile_number = ?",
-                "+91" + mobile), token);
+                "+91" + mobile), token, mobile);
     }
 
     private Map<String, Object> registerMerchant(String businessName) {
@@ -460,13 +617,24 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
 
     private ResponseEntity<Map<String, Object>> transfer(Long merchantId, UUID idempotencyKey, String amount,
                                                          String currency, String token) {
+        return transfer(merchantId, idempotencyKey, amount, currency, token, null);
+    }
+
+    private ResponseEntity<Map<String, Object>> transfer(Long merchantId, UUID idempotencyKey, String amount,
+                                                         String currency, String token, Long walletAccountId) {
         var spec = client().post()
                 .uri("/api/v1/me/wallet/merchants/" + merchantId + "/transfers")
                 .header("Idempotency-Key", idempotencyKey.toString());
         if (token != null) {
             spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
         }
-        return spec.body(Map.of("amount", new BigDecimal(amount), "currency", currency))
+        Map<String, Object> requestBody = new java.util.HashMap<>();
+        requestBody.put("amount", new BigDecimal(amount));
+        requestBody.put("currency", currency);
+        if (walletAccountId != null) {
+            requestBody.put("walletAccountId", walletAccountId);
+        }
+        return spec.body(requestBody)
                 .retrieve().onStatus(status -> true, (request, response) -> { }).toEntity(JSON_MAP);
     }
 
@@ -543,6 +711,6 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
     private record ApprovedMerchant(long id, String token) {
     }
 
-    private record Customer(long userId, String token) {
+    private record Customer(long userId, String token, String mobile) {
     }
 }

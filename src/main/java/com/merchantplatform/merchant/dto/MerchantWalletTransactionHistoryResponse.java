@@ -15,5 +15,9 @@ public record MerchantWalletTransactionHistoryResponse(
         String paymentMethod,
         Long customerUserId,
         String customerName,
-        String customerMobileNumber) {
+        String customerMobileNumber,
+        Long walletOwnerUserId,
+        String walletOwnerName,
+        Long performedByUserId,
+        String performedByName) {
 }
