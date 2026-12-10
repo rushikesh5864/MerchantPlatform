@@ -34,7 +34,10 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
                    COALESCE(NULLIF(TRIM(CONCAT_WS(' ', wallet_owner.first_name, wallet_owner.last_name)), ''),
                             customer.name) AS "walletOwnerName",
                    mwt.performed_by_user_id AS "performedByUserId",
-                   customer_user.mobile_number AS "customerMobileNumber"
+                   customer_user.mobile_number AS "customerMobileNumber",
+                   mwt.staff_id AS "staffId",
+                   NULLIF(TRIM(CONCAT_WS(' ', staff_user.first_name, staff_user.last_name)), '')
+                       AS "staffName"
             FROM app.merchant_wallet_transactions mwt
             JOIN app.merchant_wallets mw ON mw.id = mwt.merchant_wallet_id
             LEFT JOIN app.customer_wallet_transactions cwt
@@ -50,6 +53,8 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
             LEFT JOIN app.identity_users wallet_owner ON wallet_owner.id = cwa.customer_id
             LEFT JOIN app.identity_users initiator ON initiator.id = mwt.performed_by_user_id
             LEFT JOIN app.customers initiator_customer ON initiator_customer.user_id = mwt.performed_by_user_id
+            LEFT JOIN app.merchant_staff staff ON staff.id = mwt.staff_id
+            LEFT JOIN app.identity_users staff_user ON staff_user.id = staff.user_id
             WHERE mw.merchant_id = :merchantId
               AND (CAST(:customerUserId AS bigint) IS NULL OR cwa.customer_id = :customerUserId)
               AND (CAST(:transactionType AS varchar) IS NULL
@@ -155,5 +160,9 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
         Long getPerformedByUserId();
 
         String getCustomerMobileNumber();
+
+        Long getStaffId();
+
+        String getStaffName();
     }
 }

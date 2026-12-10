@@ -84,7 +84,8 @@ public class WalletTransactionHistoryService {
                 customerTransactionDescription(transaction, customerUserId), transaction.getTransactionReferenceNumber(),
                 transaction.getCustomerWalletId(), transaction.getWalletOwnerUserId(),
                 transaction.getMerchantId(), transaction.getMerchantName(), transaction.getPerformedByUserId(),
-                transaction.getWalletOwnerName(), transaction.getPerformedByName()));
+                transaction.getWalletOwnerName(), transaction.getPerformedByName(),
+                transaction.getStaffId(), transaction.getStaffName()));
     }
 
     @Transactional(readOnly = true)
@@ -107,7 +108,7 @@ public class WalletTransactionHistoryService {
                 transaction.getPaymentMethod(), transaction.getCustomerUserId(), transaction.getCustomerName(),
                 transaction.getCustomerMobileNumber(), transaction.getWalletOwnerUserId(),
                 transaction.getWalletOwnerName(), transaction.getPerformedByUserId(),
-                transaction.getPerformedByName()));
+                transaction.getPerformedByName(), transaction.getStaffId(), transaction.getStaffName()));
     }
 
     @Transactional(readOnly = true)
@@ -129,7 +130,7 @@ public class WalletTransactionHistoryService {
                 transaction.getPaymentMethod(), transaction.getCustomerUserId(), transaction.getCustomerName(),
                 transaction.getCustomerMobileNumber(), transaction.getWalletOwnerUserId(),
                 transaction.getWalletOwnerName(), transaction.getPerformedByUserId(),
-                transaction.getPerformedByName()));
+                transaction.getPerformedByName(), transaction.getStaffId(), transaction.getStaffName()));
     }
 
     private static String historyTransactionType(

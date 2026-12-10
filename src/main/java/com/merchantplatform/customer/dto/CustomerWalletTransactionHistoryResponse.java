@@ -18,5 +18,7 @@ public record CustomerWalletTransactionHistoryResponse(
         String merchantName,
         Long performedByUserId,
         String walletOwnerName,
-        String performedByName) {
+        String performedByName,
+        Long staffId,
+        String staffName) {
 }

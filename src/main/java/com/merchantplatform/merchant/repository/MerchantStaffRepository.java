@@ -4,10 +4,13 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
+
 import com.merchantplatform.merchant.dto.StaffSearchProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -23,6 +26,18 @@ public interface MerchantStaffRepository extends JpaRepository<MerchantStaff, Lo
     Optional<MerchantStaff> findByMerchantIdAndUserIdAndStatus(Long merchantId, Long userId, StaffStatus status);
 
     Optional<MerchantStaff> findByIdAndMerchantId(Long id, Long merchantId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select staff from MerchantStaff staff
+             where staff.id = :staffId
+               and staff.merchantId = :merchantId
+               and staff.status = :status
+            """)
+    Optional<MerchantStaff> findByIdAndMerchantIdAndStatusForUpdate(
+            @Param("staffId") Long staffId,
+            @Param("merchantId") Long merchantId,
+            @Param("status") StaffStatus status);
 
     Optional<MerchantStaff> findByIdAndUserId(Long id, Long userId);
 

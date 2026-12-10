@@ -32,6 +32,9 @@ public interface CustomerWalletTransactionRepository extends JpaRepository<Custo
                        AS "walletOwnerName",
                    NULLIF(TRIM(CONCAT_WS(' ', initiator.first_name, initiator.last_name)), '')
                        AS "performedByName",
+                   cwt.staff_id AS "staffId",
+                   NULLIF(TRIM(CONCAT_WS(' ', staff_user.first_name, staff_user.last_name)), '')
+                       AS "staffName",
                    cwa.merchant_id AS "merchantId",
                    m.business_name AS "merchantName"
             FROM app.customer_wallet_transactions cwt
@@ -39,6 +42,8 @@ public interface CustomerWalletTransactionRepository extends JpaRepository<Custo
             JOIN app.merchants m ON m.id = cwa.merchant_id
             JOIN app.identity_users wallet_owner ON wallet_owner.id = cwa.customer_id
             JOIN app.identity_users initiator ON initiator.id = cwt.performed_by_user_id
+            LEFT JOIN app.merchant_staff staff ON staff.id = cwt.staff_id
+            LEFT JOIN app.identity_users staff_user ON staff_user.id = staff.user_id
             WHERE (cwa.customer_id = :customerUserId OR cwt.performed_by_user_id = :customerUserId)
               AND (CAST(:merchantId AS bigint) IS NULL OR cwa.merchant_id = :merchantId)
               AND (CAST(:transactionType AS varchar) IS NULL
@@ -109,6 +114,10 @@ public interface CustomerWalletTransactionRepository extends JpaRepository<Custo
         String getPerformedByName();
 
         String getCurrency();
+
+        Long getStaffId();
+
+        String getStaffName();
 
         Long getMerchantId();
 

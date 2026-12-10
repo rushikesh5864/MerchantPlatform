@@ -514,6 +514,7 @@ CREATE TABLE app.customer_wallet_transactions (
     balance_before numeric(19,4) CONSTRAINT wallet_transactions_balance_before_not_null NOT NULL,
     balance_after numeric(19,4) CONSTRAINT wallet_transactions_balance_after_not_null NOT NULL,
     performed_by_user_id bigint CONSTRAINT wallet_transactions_performed_by_user_id_not_null NOT NULL,
+    staff_id bigint,
     reference_type character varying(50),
     reference_id bigint,
     transaction_reference_number character varying(100),
@@ -1285,6 +1286,7 @@ CREATE TABLE app.merchant_wallet_transactions (
     reference_type character varying(50),
     reference_id bigint,
     performed_by_user_id bigint NOT NULL,
+    staff_id bigint,
     description text,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     balance_before numeric(19,4),
@@ -3266,6 +3268,11 @@ ALTER TABLE ONLY app.customer_wallet_transactions
 ALTER TABLE ONLY app.customer_wallet_transactions
     ADD CONSTRAINT wallet_transactions_performed_by_user_id_fkey FOREIGN KEY (performed_by_user_id) REFERENCES app.identity_users(id);
 
+ALTER TABLE ONLY app.customer_wallet_transactions
+    ADD CONSTRAINT wallet_transactions_staff_id_fkey FOREIGN KEY (staff_id) REFERENCES app.merchant_staff(id);
+
+ALTER TABLE ONLY app.merchant_wallet_transactions
+    ADD CONSTRAINT merchant_wallet_transactions_staff_id_fkey FOREIGN KEY (staff_id) REFERENCES app.merchant_staff(id);
 
 -- Completed on 2026-12-03 15:20:41
 

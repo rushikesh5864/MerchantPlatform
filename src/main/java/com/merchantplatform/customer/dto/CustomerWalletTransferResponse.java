@@ -19,5 +19,6 @@ public record CustomerWalletTransferResponse(
         BigDecimal merchantBalanceBefore,
         BigDecimal merchantBalanceAfter,
         String paymentMethod,
-        Instant createdAt) {
+        Instant createdAt,
+        Long staffId) {
 }
