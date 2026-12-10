@@ -67,4 +67,14 @@ public class CustomerFamilyMember {
         member.joinedAt = Instant.now();
         return member;
     }
+
+    public void reactivate(String relationship) {
+        this.relationship = relationship;
+        this.status = "ACTIVE";
+        this.joinedAt = Instant.now();
+    }
+
+    public void deactivate() {
+        this.status = "INACTIVE";
+    }
 }

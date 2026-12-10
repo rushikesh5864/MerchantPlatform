@@ -12,29 +12,44 @@ import org.springframework.data.repository.query.Param;
 
 public interface CustomerFamilyRepository extends JpaRepository<CustomerFamily, Long> {
 
-    //Optional<CustomerFamily> findFirstByOwnerUserIdOrderByIdAsc(Long ownerUserId);
-
     Optional<CustomerFamily> findByIdAndOwnerUserId(Long id, Long ownerUserId);
 
+    Optional<CustomerFamily> findByOwnerUserId(Long ownerUserId);
+
     @Query(value = """
-    select
-    fm.customer_family_id AS "customerFamilyId",
-    fm.user_id As "userId",
-    fm.relationship AS "relationship",
-    fm.role As "role",
-    cfm.merchant_id As "merchantId",
-    m.merchant_code AS "merchantCode",
-    m.business_name AS "businessName",
-    m.mobile_number AS "mobileNo",
-    m.business_description AS "businessDescription",
-    m.status AS "status"
-    FROM app.customer_family_members fm
-    JOIN app.customer_family_merchants cfm ON cfm.customer_family_id = fm.customer_family_id
-    JOIN app.merchants m on m.id = cfm.merchant_id
-    WHERE fm.customer_family_id = :customerFamilyId
-    ORDER BY m.business_name
-    """, nativeQuery = true)
+            SELECT family.id AS "customerFamilyId",
+                   COALESCE(member.user_id, family.owner_user_id) AS "userId",
+                   COALESCE(member.relationship, 'Owner') AS "relationship",
+                   COALESCE(member.role, 'OWNER') AS "role",
+                   wallet.id AS "walletAccountId",
+                   wallet.customer_id AS "walletOwnerUserId",
+                   wallet.balance AS "balance",
+                   wallet.currency AS "currency",
+                   merchant.id AS "merchantId",
+                   merchant.merchant_code AS "merchantCode",
+                   merchant.business_name AS "businessName",
+                   merchant.mobile_number AS "mobileNo",
+                   merchant.business_description AS "businessDescription",
+                   merchant.status AS "status"
+              FROM app.customer_families family
+              JOIN app.customer_wallet_accounts wallet
+                ON wallet.customer_id = family.owner_user_id
+               AND wallet.status = 'ACTIVE'
+              JOIN app.merchants merchant ON merchant.id = wallet.merchant_id
+              LEFT JOIN app.customer_family_members member
+                ON member.customer_family_id = family.id
+               AND member.user_id = :viewerUserId
+               AND member.status = 'ACTIVE'
+              LEFT JOIN app.customer_family_member_wallet_permissions permission
+                ON permission.family_member_id = member.id
+               AND permission.wallet_account_id = wallet.id
+             WHERE family.id = :customerFamilyId
+               AND family.status = 'ACTIVE'
+               AND (family.owner_user_id = :viewerUserId OR permission.id IS NOT NULL)
+             ORDER BY merchant.business_name, wallet.id
+            """, nativeQuery = true)
     List<CustomerFamilyMerchantWalletDetails> findWalletAccountsDetailsByCustomerFamilyId(
-            @Param("customerFamilyId") Long customerFamilyId);
+            @Param("customerFamilyId") Long customerFamilyId,
+            @Param("viewerUserId") Long viewerUserId);
 
 }

@@ -10,7 +10,6 @@ public record FamilyMemberResponse(
         String mobNo,
         String relation,
         String email
-       // String gender
 ) {
     public static FamilyMemberResponse from(
             Long customerId, CustomerFamilyMember member, IdentityUser user) {
@@ -21,7 +20,6 @@ public record FamilyMemberResponse(
                 user.getMobileNumber(),
                 member.getRelationship(),
                 user.getEmail()
-                //user.getGender()
         );
     }
 }
