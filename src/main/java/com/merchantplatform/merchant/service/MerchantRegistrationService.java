@@ -79,6 +79,7 @@ public class MerchantRegistrationService {
     private final QrCodeService qrCodeService;
     private final MerchantProperties merchantProperties;
 
+
     public MerchantRegistrationService(IdentityUserRepository userRepository, MerchantRepository merchantRepository,
                                        MerchantCategoryRepository categoryRepository,
                                        MerchantAddressRepository addressRepository,
@@ -229,4 +230,5 @@ public class MerchantRegistrationService {
         Page<MerchantCategoryDetailsDto>  merchantCategoryDetailsDto = merchantRepository.getMerchantDetailsByCategoryCode(categoryCode, pageable);
         return merchantCategoryDetailsDto;
     }
+
 }

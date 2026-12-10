@@ -2,7 +2,10 @@ package com.merchantplatform.merchant.controller;
 
 import java.util.List;
 
+import com.merchantplatform.customer.dto.AddFamilyMembersRequest;
+import com.merchantplatform.customer.dto.FamilyMemberResponse;
 import com.merchantplatform.merchant.dto.*;
+import com.merchantplatform.merchant.service.MerchantOfferService;
 import jakarta.validation.Valid;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,10 +28,13 @@ public class MerchantController {
 
     private final MerchantRegistrationService registrationService;
     private final MerchantQueryService queryService;
+    private final MerchantOfferService offerService;
 
-    public MerchantController(MerchantRegistrationService registrationService, MerchantQueryService queryService) {
+    public MerchantController(MerchantRegistrationService registrationService, MerchantQueryService queryService,
+                              MerchantOfferService offerService) {
         this.registrationService = registrationService;
         this.queryService = queryService;
+        this.offerService = offerService;
     }
 
     @Operation(summary = "List active merchant categories")
@@ -75,5 +81,23 @@ public class MerchantController {
             @RequestParam(defaultValue = "10") int size) {
         return ResponseEntity.ok(ApiResponse.success(
                 registrationService.getMerchantDetailsByCategoryCode(categoryCode, page, size)));
+    }
+
+    @Operation(summary = "Create offer for merchant")
+    @PostMapping("/create-offer")
+    public ResponseEntity<ApiResponse<MerchantOfferResponse>> createOfferAgainstMerchantId(
+            @RequestBody MerchantOfferRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                ApiResponse.success("Offer created successfully",
+                        offerService.createOfferAgainstMerchantId(request)));
+    }
+
+    @Operation(summary = "Get offer details against merchant Id")
+    @GetMapping("/offer")
+    public ResponseEntity<ApiResponse<MerchantOfferResponse>> getOfferAgainstMerchantId(
+            @RequestParam int merchantId) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                ApiResponse.success("Offer fetch successfully",
+                        offerService.getOfferAgainstMerchantId(merchantId)));
     }
 }
