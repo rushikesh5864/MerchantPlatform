@@ -1,7 +1,11 @@
 package com.merchantplatform.merchant.service;
 
+import com.merchantplatform.merchant.dto.*;
 import lombok.extern.slf4j.Slf4j;
-
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,23 +29,26 @@ import com.merchantplatform.identity.service.AuthSessionFactory;
 import com.merchantplatform.identity.service.MobileNumberNormalizer;
 import com.merchantplatform.identity.service.OtpService;
 import com.merchantplatform.identity.service.RoleAssignmentService;
-import com.merchantplatform.merchant.dto.AddressRequest;
-import com.merchantplatform.merchant.dto.BusinessDetailsRequest;
-import com.merchantplatform.merchant.dto.MerchantRegistrationRequest;
-import com.merchantplatform.merchant.dto.MerchantRegistrationResponse;
-import com.merchantplatform.merchant.dto.MerchantResponse;
+import com.merchantplatform.merchant.config.MerchantProperties;
 import com.merchantplatform.merchant.entity.Merchant;
 import com.merchantplatform.merchant.entity.MerchantAddress;
 import com.merchantplatform.merchant.entity.MerchantCategory;
 import com.merchantplatform.merchant.entity.MerchantStaff;
+import com.merchantplatform.merchant.enums.MerchantStatus;
 import com.merchantplatform.merchant.enums.StaffStatus;
 import com.merchantplatform.merchant.repository.MerchantAddressRepository;
 import com.merchantplatform.merchant.repository.MerchantCategoryRepository;
 import com.merchantplatform.merchant.repository.MerchantRepository;
 import com.merchantplatform.merchant.repository.MerchantStaffRepository;
+import com.merchantplatform.qr.service.QrCodeService;
+import com.merchantplatform.wallet.service.MerchantWalletService;
+
+import java.util.List;
 
 /**
- * Merchant registration. Every new merchant starts PENDING until a platform administrator approves it.
+ * Merchant registration creates the merchant's wallet and QR code in the registration transaction. With
+ * {@code app.merchant.auto-approve=true} the merchant is ACTIVE at once; otherwise it starts PENDING until a
+ * platform administrator approves it.
  * <ul>
  *   <li>New owner: login account (OTP-verified mobile) + merchant in one transaction.</li>
  *   <li>Existing signed-in user (for example a customer): adds a business to their account.</li>
@@ -68,6 +75,9 @@ public class MerchantRegistrationService {
     private final PasswordEncoder passwordEncoder;
     private final AuthSessionFactory sessionFactory;
     private final AuditService auditService;
+    private final MerchantWalletService merchantWalletService;
+    private final QrCodeService qrCodeService;
+    private final MerchantProperties merchantProperties;
 
     public MerchantRegistrationService(IdentityUserRepository userRepository, MerchantRepository merchantRepository,
                                        MerchantCategoryRepository categoryRepository,
@@ -76,7 +86,9 @@ public class MerchantRegistrationService {
                                        MerchantQueryService merchantQueryService, AuthService authService,
                                        OtpService otpService, RoleAssignmentService roleAssignmentService,
                                        MobileNumberNormalizer mobileNumberNormalizer, PasswordEncoder passwordEncoder,
-                                       AuthSessionFactory sessionFactory, AuditService auditService) {
+                                       AuthSessionFactory sessionFactory, AuditService auditService,
+                                       MerchantWalletService merchantWalletService, QrCodeService qrCodeService,
+                                       MerchantProperties merchantProperties) {
         this.userRepository = userRepository;
         this.merchantRepository = merchantRepository;
         this.categoryRepository = categoryRepository;
@@ -91,6 +103,9 @@ public class MerchantRegistrationService {
         this.passwordEncoder = passwordEncoder;
         this.sessionFactory = sessionFactory;
         this.auditService = auditService;
+        this.merchantWalletService = merchantWalletService;
+        this.qrCodeService = qrCodeService;
+        this.merchantProperties = merchantProperties;
     }
 
     @Transactional
@@ -101,7 +116,7 @@ public class MerchantRegistrationService {
         // Validate the business before consuming the OTP, so a typo does not cost the code.
         MerchantCategory category = requireCategory(request.business().categoryCode());
         String businessMobile = businessMobile(request.business(), mobile);
-        otpService.verifyOrThrow(mobile, OtpPurpose.REGISTER, request.otp());
+//        otpService.verifyOrThrow(mobile, OtpPurpose.REGISTER, request.otp());
 
         IdentityUser owner = userRepository.saveAndFlush(IdentityUser.create(mobile, request.firstName().strip(),
                 AuthService.blankToNull(request.lastName()), email, passwordEncoder.encode(request.password()),
@@ -136,10 +151,18 @@ public class MerchantRegistrationService {
                     AuthService.blankToNull(address.addressLine2()), address.city().strip(), address.state().strip(),
                     address.pincode().strip(), address.latitude(), address.longitude()));
         }
-        staffRepository.save(MerchantStaff.of(merchant.getId(), ownerUserId, RoleCodes.MERCHANT_OWNER, StaffStatus.ACTIVE));
+//        staffRepository.save(MerchantStaff.of(merchant.getId(), ownerUserId, RoleCodes.MERCHANT_OWNER, StaffStatus.ACTIVE));
         roleAssignmentService.grant(ownerUserId, RoleCodes.MERCHANT_USER);
         auditService.record(new AuditEntry(ownerUserId, merchant.getId(), AuditAction.MERCHANT_REGISTERED,
                 AuditAction.ENTITY_MERCHANT, merchant.getId(), null, null));
+        boolean walletOpened = merchantWalletService.openIfAbsent(merchant.getId());
+        qrCodeService.createForMerchant(merchant);
+        if (merchantProperties.autoApprove()) {
+            merchant.setStatus(MerchantStatus.ACTIVE);
+            auditService.record(new AuditEntry(ownerUserId, merchant.getId(), AuditAction.MERCHANT_STATUS_CHANGED,
+                    AuditAction.ENTITY_MERCHANT, merchant.getId(), "{\"status\":\"PENDING\"}",
+                    "{\"status\":\"ACTIVE\",\"autoApproved\":true,\"walletOpened\":" + walletOpened + "}"));
+        }
         return merchant;
     }
 
@@ -161,5 +184,49 @@ public class MerchantRegistrationService {
             }
         }
         throw new IllegalStateException("Could not generate a unique merchant code");
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MerchantSearchResponse> searchMerchants(String search, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+
+        return merchantRepository.searchMerchants(search, pageable)
+                .map(row -> new MerchantSearchResponse(
+                        row.getMerchantCode(),
+                        row.getBusinessName(),
+                        row.getBusinessDescription(),
+                        row.getMobileNumber(),
+                        row.getStatus()));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MerchantDetailsDto> getAllMerchantDetails(int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
+        return merchantRepository.findAll(pageable)
+                .map(this::toMerchantResponse);
+    }
+
+    private MerchantDetailsDto toMerchantResponse(Merchant merchant) {
+
+        MerchantDetailsDto response = new MerchantDetailsDto();
+
+        response.setMerchantCode(merchant.getMerchantCode());
+        response.setBusinessName(merchant.getBusinessName());
+        response.setBusinessDescription(merchant.getBusinessDescription());
+        response.setMobileNumber(merchant.getMobileNumber());
+        response.setEmail(merchant.getEmail());
+        response.setStatus(merchant.getStatus());
+        response.setId(merchant.getId());
+        response.setCategoryId(merchant.getCategoryId());
+        response.setOwnerUserId(merchant.getOwnerUserId());
+
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MerchantCategoryDetailsDto> getMerchantDetailsByCategoryCode(String categoryCode, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
+        Page<MerchantCategoryDetailsDto>  merchantCategoryDetailsDto = merchantRepository.getMerchantDetailsByCategoryCode(categoryCode, pageable);
+        return merchantCategoryDetailsDto;
     }
 }

@@ -71,6 +71,9 @@ public class Merchant {
     @Column(name = "merchant_code", nullable = false, updatable = false, length = 20)
     private String merchantCode;
 
+    @Column(name = "qr_code_path", length = 500)
+    private String qrCodePath;
+
     public static Merchant register(Long ownerUserId, Long categoryId, String businessName, String businessDescription,
                                     String mobileNumber, String email, String merchantCode) {
         Merchant merchant = new Merchant();

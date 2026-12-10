@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.merchantplatform.customer.entity.Customer;
 import com.merchantplatform.customer.repository.CustomerRepository;
+import com.merchantplatform.qr.service.QrCodeService;
 
 /**
  * Customer profile ({@code customers}) operations needed by registration and profile updates.
@@ -20,10 +21,13 @@ public class CustomerProfileService {
 
     private final CustomerRepository repository;
     private final CustomerCodeGenerator codeGenerator;
+    private final QrCodeService qrCodeService;
 
-    public CustomerProfileService(CustomerRepository repository, CustomerCodeGenerator codeGenerator) {
+    public CustomerProfileService(CustomerRepository repository, CustomerCodeGenerator codeGenerator,
+                                  QrCodeService qrCodeService) {
         this.repository = repository;
         this.codeGenerator = codeGenerator;
+        this.qrCodeService = qrCodeService;
     }
 
     /**
@@ -31,8 +35,10 @@ public class CustomerProfileService {
      * {@code customer_code} remains the final guard against a (very unlikely) concurrent duplicate.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Customer createForUser(Long userId, String name, String area, String pincode) {
-        return repository.save(Customer.create(userId, name, uniqueCode(), area, pincode));
+    public Customer createForUser(Long userId, String name, String area, String pincode, String dob, String gender) {
+        Customer customer = repository.save(Customer.create(userId, name, uniqueCode(), area, pincode, dob, gender));
+        qrCodeService.createForCustomer(customer);
+        return customer;
     }
 
     /** Keeps {@code customers.name} in step with the identity profile (the display name merchants see). */

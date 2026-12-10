@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import com.merchantplatform.merchant.dto.StaffSearchProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -48,13 +49,17 @@ public interface MerchantStaffRepository extends JpaRepository<MerchantStaff, Lo
               from MerchantStaff ms
               join IdentityUser u on u.id = ms.userId
              where ms.merchantId = :merchantId
+               and ms.role <> 'MERCHANT_OWNER'
                and ms.status in :statuses
+               and ms.role <> 'MERCHANT_OWNER'
             """,
             countQuery = """
             select count(ms)
               from MerchantStaff ms
              where ms.merchantId = :merchantId
+               and ms.role <> 'MERCHANT_OWNER'
                and ms.status in :statuses
+               and ms.role <> 'MERCHANT_OWNER'
             """)
     Page<StaffView> findStaff(@Param("merchantId") Long merchantId,
                               @Param("statuses") Collection<StaffStatus> statuses,
@@ -70,4 +75,40 @@ public interface MerchantStaffRepository extends JpaRepository<MerchantStaff, Lo
                and ms.merchantId = :merchantId
             """)
     Optional<StaffView> findStaffView(@Param("merchantId") Long merchantId, @Param("staffId") Long staffId);
+
+
+    @Query(value = """
+        SELECT
+             u.mobile_number mobileNumber,
+             CONCAT(u.first_name, ' ', u.last_name) AS name,
+             u.dob as dob, 
+             u.gender as gender, 
+             ms.merchant_id as merchantId,
+             ms.status as status, 
+             ms.role as role            
+        FROM app.merchant_staff ms
+        JOIN app.identity_users u ON u.id = ms.user_id
+        WHERE
+            ms.merchant_id = :merchantId
+            AND (LOWER(CONCAT(u.first_name, ' ', u.last_name))
+                 LIKE LOWER(CONCAT('%', :search, '%'))
+                 OR LOWER(u.first_name) LIKE LOWER(CONCAT('%', :search, '%'))
+                 OR LOWER(u.last_name) LIKE LOWER(CONCAT('%', :search, '%'))
+                 OR u.mobile_number LIKE CONCAT('%', :search, '%'))
+        """,
+            countQuery = """
+                    SELECT COUNT(*)
+                    FROM app.merchant_staff ms
+                    JOIN app.identity_users u ON u.id = ms.user_id
+                    WHERE
+                        ms.merchant_id = :merchantId
+                    AND (LOWER(CONCAT(u.first_name, ' ', u.last_name))
+                    LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(u.first_name) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(u.last_name) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR u.mobile_number LIKE CONCAT('%', :search, '%'))
+                 """,
+            nativeQuery = true)
+    Page<StaffSearchProjection> searchStaff(@Param("search") String search, @Param("merchantId") Long merchantId,
+                                            Pageable pageable);
 }

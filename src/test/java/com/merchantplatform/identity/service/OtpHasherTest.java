@@ -41,6 +41,6 @@ class OtpHasherTest {
     }
 
     private static OtpProperties properties(String pepper) {
-        return new OtpProperties(6, Duration.ofMinutes(5), 5, 5, pepper, OtpProperties.Delivery.DEV_RESPONSE);
+        return new OtpProperties(6, Duration.ofMinutes(5), 5, 5, pepper, OtpProperties.Delivery.DEV_RESPONSE, null);
     }
 }

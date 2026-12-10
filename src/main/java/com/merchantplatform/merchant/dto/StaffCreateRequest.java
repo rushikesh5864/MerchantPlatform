@@ -22,6 +22,20 @@ public record StaffCreateRequest(
         String lastName,
         @Email @Size(max = 255)
         String email,
-        @NotBlank @Pattern(regexp = "^(MERCHANT_MANAGER|MERCHANT_CASHIER)$", message = "must be MERCHANT_MANAGER or MERCHANT_CASHIER")
+        @NotBlank @Pattern(regexp = ValidationPatterns.PIN, message = ValidationPatterns.PIN_MESSAGE)
+        String pin,
+        @Pattern(regexp = "^(MERCHANT_MANAGER|MERCHANT_CASHIER)$",
+                message = "must be MERCHANT_MANAGER or MERCHANT_CASHIER")
         String role) {
+
+    public StaffCreateRequest {
+        if (role == null) {
+            role = "MERCHANT_CASHIER";
+        }
+    }
+
+    @Override
+    public String toString() {
+        return "StaffCreateRequest[redacted]";
+    }
 }

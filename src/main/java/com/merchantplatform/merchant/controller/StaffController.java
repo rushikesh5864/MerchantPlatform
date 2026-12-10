@@ -1,10 +1,12 @@
 package com.merchantplatform.merchant.controller;
 
+import com.merchantplatform.customer.dto.CustomerSearchResponse;
+import com.merchantplatform.merchant.dto.StaffSearchResponse;
 import jakarta.validation.Valid;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +26,8 @@ import com.merchantplatform.merchant.dto.StaffResponse;
 import com.merchantplatform.merchant.dto.StaffUpdateRequest;
 import com.merchantplatform.merchant.enums.StaffStatus;
 import com.merchantplatform.merchant.service.StaffService;
+
+import java.util.List;
 
 /**
  * Staff management for a merchant. Requires the STAFF_MANAGE permission at that merchant (the owner).
@@ -68,5 +72,13 @@ public class StaffController {
                                                              @Valid @RequestBody StaffUpdateRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Staff member updated",
                 staffService.updateStaff(merchantId, staffId, request)));
+    }
+
+    @Operation(summary = "Search staff by name or phone number agains the merchant's staff")
+    @GetMapping("/search")
+    public ResponseEntity<ApiResponse<Page<StaffSearchResponse>>> searchStaff(
+            @RequestParam String search, @PathVariable Long merchantId, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(ApiResponse.success(staffService.searchStaff(search, merchantId, page, size)));
     }
 }

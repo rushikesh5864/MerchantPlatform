@@ -7,6 +7,7 @@
     - JWT_SECRET and OTP_PEPPER are generated once and kept in .local-secrets (git-ignored), so tokens
       survive restarts. Delete that file to rotate them.
     - OTP_DELIVERY=DEV_RESPONSE: OTP codes are returned in API responses. Local development only.
+    - -FixedOtp (default 1234) makes every OTP that code; pass -FixedOtp "" for random codes.
     - -AdminMobile / -AdminPassword create the first platform admin if none exists yet.
 
 .EXAMPLE
@@ -23,6 +24,7 @@ param(
     [int]$Port = 8080,
     [string]$AdminMobile,
     [string]$AdminPassword,
+    [string]$FixedOtp = "1234",
     [switch]$SetupDatabase
 )
 
@@ -30,7 +32,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "common.ps1")
 Assert-Java17
-Assert-Maven
+$mvn = Assert-Maven
 $PgPassword = Resolve-PgPassword $PgPassword $PgUser
 
 if ($SetupDatabase) {
@@ -62,6 +64,11 @@ $env:DB_USERNAME = $PgUser
 $env:DB_PASSWORD = $PgPassword
 $env:SERVER_PORT = "$Port"
 $env:OTP_DELIVERY = "DEV_RESPONSE"
+if ($FixedOtp) {
+    $env:OTP_FIXED_CODE = $FixedOtp
+} else {
+    Remove-Item Env:OTP_FIXED_CODE -ErrorAction SilentlyContinue
+}
 if ($AdminMobile -and $AdminPassword) {
     $env:ADMIN_BOOTSTRAP_MOBILE = $AdminMobile
     $env:ADMIN_BOOTSTRAP_PASSWORD = $AdminPassword
@@ -69,5 +76,6 @@ if ($AdminMobile -and $AdminPassword) {
 
 Write-Host "Starting on http://localhost:$Port  (Swagger UI: http://localhost:$Port/swagger-ui.html)" -ForegroundColor Green
 Write-Host "Database: $($env:DB_URL)   OTP delivery: DEV_RESPONSE (codes returned in responses)"
-& mvn -B -f (Join-Path $root "pom.xml") spring-boot:run
+if ($FixedOtp) { Write-Host "Fixed OTP for every request: $FixedOtp (development only)" -ForegroundColor Yellow }
+& $mvn -B -f (Join-Path $root "pom.xml") spring-boot:run
 exit $LASTEXITCODE

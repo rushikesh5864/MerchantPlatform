@@ -6,7 +6,7 @@
 --
 --   psql -d merchant_platform -v ON_ERROR_STOP=1 -f database/seed/001_identity_roles_permissions.sql
 --
--- Global roles (granted through identity_user_roles): PLATFORM_ADMIN, CUSTOMER, MERCHANT_USER.
+-- Global roles (granted through identity_user_roles): PLATFORM_ADMIN, CUSTOMER, MERCHANT_STAFF.
 -- Merchant roles (recorded per merchant in merchant_staff.role from Phase 3):
 --   MERCHANT_OWNER, MERCHANT_MANAGER, MERCHANT_CASHIER.
 -- =====================================================================================
@@ -16,7 +16,7 @@ BEGIN;
 INSERT INTO app.identity_roles (code, name, description, status) VALUES
     ('PLATFORM_ADMIN',   'Platform administrator', 'Approves merchants and manages platform reference data', 'ACTIVE'),
     ('CUSTOMER',         'Customer',               'Registered customer',                                     'ACTIVE'),
-    ('MERCHANT_USER',    'Merchant user',          'Marker role for merchant owners and staff',               'ACTIVE'),
+    ('MERCHANT_STAFF',   'Merchant user',          'Marker role for merchant owners and staff',               'ACTIVE'),
     ('MERCHANT_OWNER',   'Merchant owner',         'Full control of one merchant (per merchant)',             'ACTIVE'),
     ('MERCHANT_MANAGER', 'Merchant manager',       'Manages customers, credits and reports (per merchant)',   'ACTIVE'),
     ('MERCHANT_CASHIER', 'Merchant cashier',       'Credits wallets and sees own collections (per merchant)', 'ACTIVE')

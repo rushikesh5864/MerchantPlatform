@@ -1,5 +1,8 @@
 # Merchant Platform MVP — runtime configuration.
-# Secrets and environment-specific values come from environment variables only (see .env.example).
+# Every value has a LOCAL DEVELOPMENT default here, so the app runs as-is (for example from IntelliJ).
+# Each one can be overridden by the environment variable named in ${...} (see .env.example).
+# BEFORE ANY SHARED OR PRODUCTION DEPLOYMENT override at least: DB_PASSWORD, JWT_SECRET, OTP_PEPPER,
+# OTP_DELIVERY (DISABLED until an SMS provider exists), OTP_FIXED_CODE (empty) and ADMIN_BOOTSTRAP_*.
 
 spring:
   application:
@@ -7,8 +10,8 @@ spring:
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/merchant_platform}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:1111}
     hikari:
       pool-name: merchant-platform-pool
       maximum-pool-size: ${DB_POOL_SIZE:10}
@@ -38,6 +41,10 @@ spring:
       # Errors use the ApiResponse envelope (GlobalExceptionHandler), not RFC 9457 bodies.
       enabled: false
 
+  servlet:
+    multipart:
+      max-file-size: ${PROFILE_PHOTO_MAX_FILE_SIZE:5MB}
+
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
@@ -66,9 +73,9 @@ app:
     # BCrypt cost factor (2^12 rounds).
     password-strength: 12
     jwt:
-      # Base64 of at least 32 random bytes. Required: startup fails without it.
-      secret: ${JWT_SECRET}
-      expiration: ${JWT_EXPIRATION:PT30M}
+      # Base64 of at least 32 random bytes. The default is a local-development key only.
+      secret: ${JWT_SECRET:lIHQPGdfgWem6255esmZN8kGCXAmGU+64mN+DjsTCYXt0tP/d51bP5ttL5IITPwp}
+      expiration: ${JWT_EXPIRATION:P30D}
       issuer: merchant-platform
     cors:
       # Comma-separated origins. Empty = no cross-origin browser access.
@@ -82,19 +89,32 @@ app:
     ttl: PT5M
     max-attempts: 5
     max-requests-per-hour: 5
-    # Base64 of at least 32 random bytes; OTPs are stored as HMAC-SHA256 with this key. Required.
-    pepper: ${OTP_PEPPER}
+    # Base64 of at least 32 random bytes; OTPs are stored as HMAC-SHA256 with this key.
+    # The default is a local-development key only.
+    pepper: ${OTP_PEPPER:KrXdkMyoQAKutPaPvLOAIcY+9C+M/qBsyKtIynCAmu3YYOgJF0rT8fNOz8zIBqwG}
     # DISABLED (no delivery channel; OTP requests return 503) or DEV_RESPONSE (code returned in the API
     # response; development and tests only). An SMS channel is added once a provider is chosen.
-    delivery: ${OTP_DELIVERY:DISABLED}
+    delivery: ${OTP_DELIVERY:DEV_RESPONSE}
+    # Development only: a fixed OTP (4-8 digits) used for every request instead of a random code.
+    # Empty = random codes. Refused at startup unless delivery is DEV_RESPONSE.
+    fixed-code: ${OTP_FIXED_CODE:1234}
+  merchant:
+    # true = a new merchant is ACTIVE immediately (wallet opened), no admin approval.
+    # false = it starts PENDING until a platform admin approves it.
+    auto-approve: ${MERCHANT_AUTO_APPROVE:true}
   phone:
     # Applied to 10-digit numbers entered without a country code.
     default-country-code: "+91"
+  profile-photo:
+    storage-directory: ${PROFILE_PHOTO_STORAGE_DIRECTORY:C:/work/Merchant-Wallet/uploads/profile-photos}
+    max-file-size: ${PROFILE_PHOTO_MAX_FILE_SIZE:5MB}
+  qr-code:
+    storage-directory: ${QR_CODE_STORAGE_DIRECTORY:C:/work/Merchant-Wallet/uploads/qr-codes}
   bootstrap:
     admin:
-      # When both are set and no platform admin exists, one is created at startup. Unset them afterwards.
-      mobile: ${ADMIN_BOOTSTRAP_MOBILE:}
-      password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+      # When both are set and no platform admin exists, one is created at startup (local development defaults).
+      mobile: ${ADMIN_BOOTSTRAP_MOBILE:9000000001}
+      password: ${ADMIN_BOOTSTRAP_PASSWORD:Admin12345}
       first-name: ${ADMIN_BOOTSTRAP_NAME:Platform Admin}
 
 logging:

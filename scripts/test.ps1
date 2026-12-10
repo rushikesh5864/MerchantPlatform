@@ -25,12 +25,12 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "common.ps1")
 Assert-Java17
-Assert-Maven
+$mvn = Assert-Maven
 
 $pom = Join-Path $root "pom.xml"
 
 if ($UnitOnly) {
-    & mvn -B -f $pom clean test
+    & $mvn -B -f $pom clean test
     exit $LASTEXITCODE
 }
 
@@ -52,7 +52,7 @@ $env:TEST_DB_URL = "jdbc:postgresql://${PgHost}:${PgPort}/merchant_platform_test
 $env:TEST_DB_USERNAME = $PgUser
 $env:TEST_DB_PASSWORD = $PgPassword
 
-& mvn -B -f $pom clean verify
+& $mvn -B -f $pom clean verify
 $code = $LASTEXITCODE
 if ($code -eq 0) {
     Write-Host "All tests passed. Reports: target\surefire-reports and target\failsafe-reports" -ForegroundColor Green

@@ -470,14 +470,18 @@ ALTER TABLE app.customer_wallet_accounts OWNER TO postgres;
 CREATE TABLE app.customer_wallet_transactions (
     id bigint CONSTRAINT wallet_transactions_id_not_null NOT NULL,
     merchant_account_id bigint CONSTRAINT wallet_transactions_merchant_account_id_not_null NOT NULL,
-    transaction_number character varying(50) CONSTRAINT wallet_transactions_transaction_number_not_null NOT NULL,
-    transaction_type character varying(30) CONSTRAINT wallet_transactions_transaction_type_not_null NOT NULL,
+    transaction_number character varying(100) CONSTRAINT wallet_transactions_transaction_number_not_null NOT NULL,
+    transaction_type character varying(50) CONSTRAINT wallet_transactions_transaction_type_not_null NOT NULL,
+    status character varying(30) DEFAULT 'SUCCESS'::character varying NOT NULL,
     amount numeric(19,4) CONSTRAINT wallet_transactions_amount_not_null NOT NULL,
+    idempotency_key uuid,
     balance_before numeric(19,4) CONSTRAINT wallet_transactions_balance_before_not_null NOT NULL,
     balance_after numeric(19,4) CONSTRAINT wallet_transactions_balance_after_not_null NOT NULL,
     performed_by_user_id bigint CONSTRAINT wallet_transactions_performed_by_user_id_not_null NOT NULL,
     reference_type character varying(50),
     reference_id bigint,
+    transaction_reference_number character varying(100),
+    expires_at timestamp with time zone,
     description text,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP CONSTRAINT wallet_transactions_created_at_not_null NOT NULL,
     CONSTRAINT wallet_transactions_amount_check CHECK ((amount > (0)::numeric)),
@@ -501,7 +505,10 @@ CREATE TABLE app.customers (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     area character varying(150),
     pincode character varying(10),
-    customer_code character varying(20) NOT NULL
+    customer_code character varying(20) NOT NULL,
+    dob character varying(10),
+    gender character varying(7),
+    qr_code_path character varying(500)
 );
 
 
@@ -930,11 +937,13 @@ ALTER SEQUENCE app.loyalty_rewards_id_seq OWNED BY app.loyalty_rewards.id;
 CREATE TABLE app.loyalty_transactions (
     id bigint NOT NULL,
     loyalty_account_id bigint NOT NULL,
-    transaction_type character varying(30) NOT NULL,
+    transaction_type character varying(50) NOT NULL,
     value numeric(19,4) DEFAULT 0 NOT NULL,
     points numeric(19,4) DEFAULT 0 NOT NULL,
     reference_type character varying(50),
     reference_id bigint,
+    transaction_reference_number character varying(100),
+    expires_at timestamp with time zone,
     description text,
     created_by_user_id bigint,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -1231,16 +1240,22 @@ ALTER SEQUENCE app.merchant_staff_id_seq OWNED BY app.merchant_staff.id;
 CREATE TABLE app.merchant_wallet_transactions (
     id bigint NOT NULL,
     merchant_wallet_id bigint NOT NULL,
-    transaction_number character varying(50) NOT NULL,
+    transaction_number character varying(100) NOT NULL,
     transaction_type character varying(30) NOT NULL,
+    status character varying(30) DEFAULT 'SUCCESS'::character varying NOT NULL,
     payment_method character varying(30) NOT NULL,
     amount numeric(19,4) NOT NULL,
+    idempotency_key uuid,
     reference_type character varying(50),
     reference_id bigint,
     performed_by_user_id bigint NOT NULL,
     description text,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT merchant_wallet_transactions_amount_check CHECK ((amount > (0)::numeric))
+    balance_before numeric(19,4),
+    balance_after numeric(19,4),
+    CONSTRAINT merchant_wallet_transactions_amount_check CHECK ((amount > (0)::numeric)),
+    CONSTRAINT merchant_wallet_transactions_balance_before_check CHECK (((balance_before IS NULL) OR (balance_before >= (0)::numeric))),
+    CONSTRAINT merchant_wallet_transactions_balance_after_check CHECK (((balance_after IS NULL) OR (balance_after >= (0)::numeric)))
 );
 
 
@@ -1331,7 +1346,8 @@ CREATE TABLE app.merchants (
     status character varying(30) DEFAULT 'PENDING'::character varying NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    merchant_code character varying(20) NOT NULL
+    merchant_code character varying(20) NOT NULL,
+    qr_code_path character varying(500)
 );
 
 
@@ -2572,6 +2588,13 @@ CREATE INDEX idx_merchant_wallet_transactions_reference ON app.merchant_wallet_t
 
 CREATE INDEX idx_merchant_wallet_transactions_wallet_created ON app.merchant_wallet_transactions USING btree (merchant_wallet_id, created_at DESC);
 
+CREATE INDEX idx_merchant_wallet_transactions_dashboard_sales
+    ON app.merchant_wallet_transactions USING btree (merchant_wallet_id, created_at)
+    INCLUDE (amount)
+    WHERE ((reference_type)::text = 'CUSTOMER_MERCHANT_TRANSFER'::text)
+      AND ((transaction_type)::text = 'CREDIT'::text)
+      AND ((status)::text = 'SUCCESS'::text);
+
 
 --
 -- TOC entry 5213 (class 1259 OID 17240)
@@ -2643,6 +2666,20 @@ CREATE INDEX idx_wallet_transactions_account_created ON app.customer_wallet_tran
 --
 
 CREATE INDEX idx_wallet_transactions_reference ON app.customer_wallet_transactions USING btree (reference_type, reference_id);
+
+
+--
+-- TOC entry 5125 (class 1259 OID 17250)
+-- Name: uq_customer_wallet_transactions_actor_idempotency; Type: INDEX; Schema: app; Owner: postgres
+--
+
+CREATE UNIQUE INDEX uq_customer_wallet_transactions_actor_idempotency
+    ON app.customer_wallet_transactions USING btree (performed_by_user_id, idempotency_key)
+    WHERE (idempotency_key IS NOT NULL);
+
+CREATE UNIQUE INDEX uq_merchant_wallet_transactions_actor_idempotency
+    ON app.merchant_wallet_transactions USING btree (performed_by_user_id, idempotency_key)
+    WHERE (idempotency_key IS NOT NULL);
 
 
 --
@@ -3164,4 +3201,3 @@ ALTER TABLE ONLY app.customer_wallet_transactions
 --
 
 \unrestrict 6d5o9WhvcjoUQ3cGtwU0FS87ghlewRHnXddiIIbfHet1kcqcq1HeIF4lOdAZMXj
-

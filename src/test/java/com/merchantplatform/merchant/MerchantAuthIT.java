@@ -20,7 +20,7 @@ class MerchantAuthIT extends AbstractPostgresIT {
 
     @Test
     @SuppressWarnings("unchecked")
-    void newMerchantIsPendingWithOwnerMembershipAddressAndNoLedger() throws SQLException {
+    void newMerchantIsPendingWithOwnerMembershipAddressWalletAndQrCode() throws SQLException {
         String mobile = randomMobile();
 
         Map<String, Object> registration = signUpMerchant(mobile, "Glow Salon");
@@ -45,7 +45,12 @@ class MerchantAuthIT extends AbstractPostgresIT {
                 merchantId)).isEqualTo(1);
         assertThat(queryLong("SELECT count(*) FROM app.merchant_addresses WHERE merchant_id = ? AND is_primary", merchantId))
                 .isEqualTo(1);
-        assertThat(queryLong("SELECT count(*) FROM app.merchant_wallets WHERE merchant_id = ?", merchantId)).isZero();
+        assertThat(queryLong("SELECT count(*) FROM app.merchant_addresses WHERE merchant_id = ? "
+                + "AND latitude = 18.5204303 AND longitude = 73.8567437", merchantId)).isEqualTo(1);
+        assertThat(queryLong("SELECT count(*) FROM app.merchant_wallets WHERE merchant_id = ? AND currency = 'INR' "
+                + "AND total_sales = 0 AND wallet_balance = 0 AND status = 'ACTIVE'", merchantId)).isEqualTo(1);
+        assertThat(queryLong("SELECT count(*) FROM app.qr_merchant_qr_codes WHERE merchant_id = ? AND qr_type = 'MERCHANT' "
+                + "AND status = 'ACTIVE' AND qr_code = ?", merchantId, merchant.get("merchantCode"))).isEqualTo(1);
         assertThat(queryLong("SELECT count(*) FROM app.audit_logs WHERE merchant_id = ? AND action = 'MERCHANT_REGISTERED'",
                 merchantId)).isEqualTo(1);
     }
@@ -104,7 +109,7 @@ class MerchantAuthIT extends AbstractPostgresIT {
 
     @Test
     @SuppressWarnings("unchecked")
-    void existingCustomerCanRegisterABusinessAndKeepsTheCustomerRole() {
+    void existingCustomerCanRegisterABusinessAndKeepsTheCustomerRole() throws SQLException {
         String mobile = randomMobile();
         String token = signUpCustomer(mobile, "Anita");
 
@@ -114,6 +119,9 @@ class MerchantAuthIT extends AbstractPostgresIT {
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(data(created).get("status")).isEqualTo("PENDING");
         assertThat(data(created).get("mobileNumber")).isEqualTo("+91" + mobile);
+        long merchantId = ((Number) data(created).get("id")).longValue();
+        assertThat(queryLong("SELECT count(*) FROM app.merchant_wallets WHERE merchant_id = ?", merchantId)).isEqualTo(1);
+        assertThat(queryLong("SELECT count(*) FROM app.qr_merchant_qr_codes WHERE merchant_id = ?", merchantId)).isEqualTo(1);
         Map<String, Object> me = data(get("/api/v1/me", token));
         assertThat((List<Object>) me.get("roles")).containsExactlyInAnyOrder("CUSTOMER", "MERCHANT_USER");
         assertThat((List<Object>) me.get("merchantMemberships")).hasSize(1);

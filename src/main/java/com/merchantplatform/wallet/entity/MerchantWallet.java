@@ -20,7 +20,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 /**
  * Maps {@code app.merchant_wallets}: the merchant collection ledger header (one per merchant).
- * Created when a platform admin approves the merchant. Balances are changed only by the payment flows (Phase 7).
+ * Created with the merchant during registration. Balances are changed only by the payment flows (Phase 7).
  */
 @Entity
 @Table(name = "merchant_wallets")
@@ -66,5 +66,19 @@ public class MerchantWallet {
         wallet.walletBalance = BigDecimal.ZERO.setScale(4);
         wallet.status = "ACTIVE";
         return wallet;
+    }
+
+    public void credit(BigDecimal amount) {
+        totalSales = totalSales.add(amount);
+        walletBalance = totalSales;
+    }
+
+    public void creditWalletBalance(BigDecimal amount) {
+        walletBalance = walletBalance.add(amount);
+    }
+
+    public void recordCustomerSale(BigDecimal amount) {
+        totalSales = totalSales.add(amount);
+        walletBalance = walletBalance.subtract(amount);
     }
 }
