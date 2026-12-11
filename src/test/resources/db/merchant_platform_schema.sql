@@ -2417,6 +2417,10 @@ CREATE UNIQUE INDEX uq_family_invitations_pending_user
     ON app.customer_family_invitations USING btree (customer_family_id, invited_user_id)
     WHERE status = 'PENDING' AND invited_user_id IS NOT NULL;
 
+CREATE UNIQUE INDEX uq_family_invitations_pending_mobile
+    ON app.customer_family_invitations USING btree (customer_family_id, mobile_number)
+    WHERE status = 'PENDING';
+
 
 --
 -- TOC entry 5104 (class 1259 OID 17212)

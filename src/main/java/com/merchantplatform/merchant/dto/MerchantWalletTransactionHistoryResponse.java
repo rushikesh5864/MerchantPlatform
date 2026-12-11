@@ -13,6 +13,7 @@ public record MerchantWalletTransactionHistoryResponse(
         String description,
         String transactionReferenceNumber,
         String paymentMethod,
+        boolean guestTransaction,
         Long customerUserId,
         String customerName,
         String customerMobileNumber,

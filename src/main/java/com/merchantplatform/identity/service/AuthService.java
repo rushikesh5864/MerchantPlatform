@@ -21,6 +21,7 @@ import com.merchantplatform.common.exception.TooManyRequestsException;
 import com.merchantplatform.common.exception.UnauthorizedAccessException;
 import com.merchantplatform.common.util.LogMasking;
 import com.merchantplatform.customer.service.CustomerProfileService;
+import com.merchantplatform.customer.repository.CustomerFamilyInvitationRepository;
 import com.merchantplatform.identity.RoleCodes;
 import com.merchantplatform.identity.dto.AuthTokenResponse;
 import com.merchantplatform.identity.dto.CustomerRegistrationRequest;
@@ -49,6 +50,7 @@ public class AuthService {
     private final IdentityUserRepository userRepository;
     private final RoleAssignmentService roleAssignmentService;
     private final CustomerProfileService customerProfileService;
+    private final CustomerFamilyInvitationRepository familyInvitationRepository;
     private final MerchantMembershipService membershipService;
     private final UserAuthorityService userAuthorityService;
     private final OtpService otpService;
@@ -63,12 +65,14 @@ public class AuthService {
 
     public AuthService(IdentityUserRepository userRepository, RoleAssignmentService roleAssignmentService,
                        CustomerProfileService customerProfileService, MerchantMembershipService membershipService,
+                       CustomerFamilyInvitationRepository familyInvitationRepository,
                        UserAuthorityService userAuthorityService, OtpService otpService, PasswordEncoder passwordEncoder,
                        LoginAttemptLimiter loginAttemptLimiter, MobileNumberNormalizer mobileNumberNormalizer,
                        AuthSessionFactory sessionFactory, AuditService auditService, Clock clock) {
         this.userRepository = userRepository;
         this.roleAssignmentService = roleAssignmentService;
         this.customerProfileService = customerProfileService;
+        this.familyInvitationRepository = familyInvitationRepository;
         this.membershipService = membershipService;
         this.userAuthorityService = userAuthorityService;
         this.otpService = otpService;
@@ -122,6 +126,7 @@ public class AuthService {
         roleAssignmentService.grant(user.getId(), RoleCodes.CUSTOMER);
         customerProfileService.createForUser(user.getId(), user.fullName(), blankToNull(request.area()),
                 blankToNull(request.pincode()), request.gender(), request.dob());
+        familyInvitationRepository.associatePendingInvitations(mobile, user.getId(), clock.instant());
         auditService.record(AuditEntry.of(user.getId(), AuditAction.USER_REGISTERED, AuditAction.ENTITY_USER, user.getId()));
         log.info("Customer registered: user {} ({})", user.getId(), LogMasking.maskMobile(mobile));
         return sessionFactory.create(user);

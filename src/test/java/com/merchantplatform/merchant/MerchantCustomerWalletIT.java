@@ -77,6 +77,86 @@ class MerchantCustomerWalletIT extends AbstractPostgresIT {
     }
 
     @Test
+    void guestCheckoutCollectsPaymentWithoutCreatingCustomerAccount() throws SQLException {
+        ApprovedMerchant merchant = approvedMerchant("Guest Checkout Salon");
+        UUID idempotencyKey = UUID.randomUUID();
+        String path = "/api/v1/merchants/" + merchant.merchantId() + "/wallet/guest-checkouts";
+        Map<String, Object> checkoutRequest = Map.of(
+                "amount", new BigDecimal("1000.00"),
+                "paymentMethod", "CASH",
+                "description", "Salon service");
+
+        ResponseEntity<Map<String, Object>> first = guestCheckout(
+                path, checkoutRequest, merchant.ownerToken(), idempotencyKey);
+        ResponseEntity<Map<String, Object>> replay = guestCheckout(
+                path, checkoutRequest, merchant.ownerToken(), idempotencyKey);
+
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map<String, Object> payment = data(first);
+        assertThat(payment).containsEntry("guestTransaction", true)
+                .containsEntry("status", "SUCCESS")
+                .containsEntry("paymentMethod", "CASH")
+                .doesNotContainKey("guestMobileNumber");
+        assertThat(new BigDecimal(payment.get("merchantBalanceBefore").toString())).isEqualByComparingTo("0");
+        assertThat(new BigDecimal(payment.get("merchantBalanceAfter").toString())).isEqualByComparingTo("0");
+        assertThat(payment.get("transactionDate")).isNotNull();
+        assertThat(data(replay).get("transactionNumber")).isEqualTo(payment.get("transactionNumber"));
+
+        assertThat(queryLong("SELECT count(*) FROM app.customer_wallet_accounts WHERE merchant_id = ?",
+                merchant.merchantId())).isZero();
+        assertThat(queryLong("SELECT count(*) FROM app.customer_merchant_customers WHERE merchant_id = ?",
+                merchant.merchantId())).isZero();
+        assertThat(queryLong("SELECT count(*) FROM app.customer_wallet_transactions WHERE transaction_number = ?",
+                payment.get("transactionNumber"))).isZero();
+        assertThat(queryLong("SELECT count(*) FROM app.merchant_wallet_transactions "
+                + "WHERE reference_type = 'GUEST_CHECKOUT' AND transaction_number = ? "
+                + "AND staff_id IS NULL",
+                payment.get("transactionNumber"))).isEqualTo(1);
+        assertThat(queryLong("SELECT total_sales::bigint FROM app.merchant_wallets WHERE merchant_id = ?",
+                merchant.merchantId())).isEqualTo(1000);
+
+        Map<String, Object> history = data(get("/api/v1/merchants/" + merchant.merchantId()
+                + "/wallet/transactions?transactionType=GUEST_CHECKOUT", merchant.ownerToken()));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> historyRow = (Map<String, Object>) ((java.util.List<?>) history.get("content")).get(0);
+        assertThat(historyRow).containsEntry("guestTransaction", true)
+                .containsEntry("customerName", "Guest")
+                .doesNotContainKey("guestMobileNumber")
+                .containsEntry("status", "SUCCESS")
+                .containsEntry("staffId", null);
+    }
+
+    @Test
+    void guestCheckoutRecordsStaffAttributionWithoutCustomerMobile() throws SQLException {
+        ApprovedMerchant merchant = approvedMerchant("Guest Staff Checkout Salon");
+        String staffMobile = randomMobile();
+        ResponseEntity<Map<String, Object>> added = send("POST",
+                "/api/v1/merchants/" + merchant.merchantId() + "/staff",
+                Map.of("mobileNumber", staffMobile, "firstName", "Cashier",
+                        "pin", REGISTRATION_PIN, "role", "MERCHANT_CASHIER"), merchant.ownerToken());
+        assertThat(added.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        long staffId = ((Number) data(added).get("staffId")).longValue();
+        String staffToken = (String) data(post("/api/v1/auth/login/staff",
+                Map.of("mobileNumber", staffMobile, "pin", REGISTRATION_PIN))).get("accessToken");
+
+        ResponseEntity<Map<String, Object>> response = guestCheckout(
+                "/api/v1/merchants/" + merchant.merchantId() + "/wallet/guest-checkouts",
+                Map.of("amount", new BigDecimal("25.00"), "paymentMethod", "UPI"),
+                staffToken, UUID.randomUUID());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map<String, Object> payment = data(response);
+        assertThat(payment).containsEntry("guestTransaction", true)
+                .containsEntry("staffId", staffId)
+                .doesNotContainKey("guestMobileNumber");
+        assertThat(queryLong("SELECT count(*) FROM app.merchant_wallet_transactions "
+                + "WHERE transaction_number = ? AND reference_type = 'GUEST_CHECKOUT' "
+                + "AND staff_id = ?",
+                payment.get("transactionNumber"), staffId)).isEqualTo(1);
+    }
+
+    @Test
     void customerAndMerchantTransactionHistoryIsFilteredAndPaginated() throws SQLException {
         ApprovedMerchant merchant = approvedMerchant("History Salon");
         String customerMobile = randomMobile();
@@ -490,6 +570,18 @@ class MerchantCustomerWalletIT extends AbstractPostgresIT {
                         + "/wallet/top-ups")
                 .header("Authorization", "Bearer " + token)
                 .header("Idempotency-Key", idempotencyKey)
+                .body(body)
+                .retrieve()
+                .onStatus(status -> true, (request, response) -> { })
+                .toEntity(JSON_MAP);
+    }
+
+    private ResponseEntity<Map<String, Object>> guestCheckout(String path, Object body, String token,
+                                                                UUID idempotencyKey) {
+        return client().post()
+                .uri(path)
+                .header("Authorization", "Bearer " + token)
+                .header("Idempotency-Key", idempotencyKey.toString())
                 .body(body)
                 .retrieve()
                 .onStatus(status -> true, (request, response) -> { })

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -26,8 +27,10 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
                    mwt.transaction_reference_number AS "transactionReferenceNumber",
                    mwt.payment_method AS "paymentMethod",
                    customer.user_id AS "customerUserId",
-                   COALESCE(NULLIF(TRIM(CONCAT_WS(' ', initiator.first_name, initiator.last_name)), ''),
-                            initiator_customer.name, customer.name) AS "customerName",
+                   CASE WHEN mwt.reference_type = 'GUEST_CHECKOUT' THEN 'Guest'
+                        ELSE COALESCE(NULLIF(TRIM(CONCAT_WS(' ', initiator.first_name, initiator.last_name)), ''),
+                                      initiator_customer.name, customer.name)
+                   END AS "customerName",
                    NULLIF(TRIM(CONCAT_WS(' ', initiator.first_name, initiator.last_name)), '')
                        AS "performedByName",
                    cwa.customer_id AS "walletOwnerUserId",
@@ -97,6 +100,9 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
 
     Optional<MerchantWalletTransaction> findByTransactionNumber(String transactionNumber);
 
+    Optional<MerchantWalletTransaction> findByPerformedByUserIdAndIdempotencyKey(Long performedByUserId,
+                                                                                  UUID idempotencyKey);
+
     @Query(value = """
             SELECT CAST(mwt.created_at AT TIME ZONE :timeZone AS date) AS "saleDate",
                    count(*) AS "transactionCount",
@@ -104,7 +110,7 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
             FROM app.merchant_wallet_transactions mwt
             WHERE mwt.merchant_wallet_id = (
                   SELECT wallet.id FROM app.merchant_wallets wallet WHERE wallet.merchant_id = :merchantId)
-              AND mwt.reference_type = 'CUSTOMER_MERCHANT_TRANSFER'
+              AND mwt.reference_type IN ('CUSTOMER_MERCHANT_TRANSFER', 'GUEST_CHECKOUT')
               AND mwt.transaction_type = 'CREDIT'
               AND mwt.status = 'SUCCESS'
               AND mwt.created_at >= :fromInstant
@@ -146,6 +152,8 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
         String getTransactionReferenceNumber();
 
         String getPaymentMethod();
+
+        String getGuestMobileNumber();
 
         Long getCustomerUserId();
 

@@ -23,6 +23,7 @@ import com.merchantplatform.identity.entity.IdentityUser;
 import com.merchantplatform.identity.enums.UserStatus;
 import com.merchantplatform.identity.repository.IdentityUserRepository;
 import com.merchantplatform.identity.service.MobileNumberNormalizer;
+import com.merchantplatform.notification.sms.FamilyInvitationSmsSender;
 import com.merchantplatform.security.SecurityUtils;
 import com.merchantplatform.wallet.entity.CustomerWalletAccount;
 import com.merchantplatform.wallet.repository.CustomerWalletAccountRepository;
@@ -51,6 +52,7 @@ public class CustomerFamilyService {
     private final CustomerRepository customerRepository;
     private final IdentityUserRepository userRepository;
     private final MobileNumberNormalizer mobileNumberNormalizer;
+    private final FamilyInvitationSmsSender invitationSmsSender;
 
     public CustomerFamilyService(
             CustomerFamilyRepository familyRepository,
@@ -60,7 +62,8 @@ public class CustomerFamilyService {
             CustomerWalletAccountRepository walletRepository,
             CustomerRepository customerRepository,
             IdentityUserRepository userRepository,
-            MobileNumberNormalizer mobileNumberNormalizer) {
+            MobileNumberNormalizer mobileNumberNormalizer,
+            FamilyInvitationSmsSender invitationSmsSender) {
         this.familyRepository = familyRepository;
         this.invitationRepository = invitationRepository;
         this.memberRepository = memberRepository;
@@ -69,6 +72,7 @@ public class CustomerFamilyService {
         this.customerRepository = customerRepository;
         this.userRepository = userRepository;
         this.mobileNumberNormalizer = mobileNumberNormalizer;
+        this.invitationSmsSender = invitationSmsSender;
     }
 
     @Transactional(readOnly = true)
@@ -252,13 +256,8 @@ public class CustomerFamilyService {
         String mobile = mobileNumberNormalizer.normalize(request.mobNo());
 
         Optional<IdentityUser> existingUser = userRepository.findByMobileNumber(mobile);
-        if (existingUser.isEmpty()) {
-            throw new BusinessValidationException("Only registered customers can be invited to a family");
-        }
-
-        IdentityUser memberUser = requireAddableUser(existingUser.get());
-
-        if (memberUser.getId().equals(family.getOwnerUserId())) {
+        IdentityUser memberUser = existingUser.map(this::requireAddableUser).orElse(null);
+        if (memberUser != null && memberUser.getId().equals(family.getOwnerUserId())) {
             throw new BusinessValidationException("You cannot add yourself as a family member");
         }
         if (request.walletAccountIds() != null && !request.walletAccountIds().isEmpty()) {
@@ -266,29 +265,38 @@ public class CustomerFamilyService {
                     "Wallet access can only be granted after the family invitation is accepted");
         }
 
-        Optional<CustomerFamilyMember> existingMember = memberRepository
-                .findByCustomerFamilyIdAndUserId(family.getId(), memberUser.getId());
-        if (existingMember.isPresent()) {
-            CustomerFamilyMember member = existingMember.get();
-            if ("ACTIVE".equals(member.getStatus())) {
+        if (memberUser != null) {
+            Optional<CustomerFamilyMember> existingMember = memberRepository
+                    .findByCustomerFamilyIdAndUserId(family.getId(), memberUser.getId());
+            if (existingMember.isPresent() && "ACTIVE".equals(existingMember.get().getStatus())) {
                 throw new DuplicateResourceException("This user is already a family member");
             }
         }
 
         Instant now = Instant.now();
-        if (invitationRepository.existsByCustomerFamilyIdAndInvitedUserIdAndStatusAndExpiresAtAfter(
-                    family.getId(), memberUser.getId(), "PENDING", now)
-                || invitationRepository.existsByCustomerFamilyIdAndMobileNumberAndStatusAndExpiresAtAfter(
-                    family.getId(), mobile, "PENDING", now)) {
+        invitationRepository.expirePendingInvitations(family.getId(), mobile, now);
+        if (invitationRepository.existsByCustomerFamilyIdAndMobileNumberAndStatusAndExpiresAtAfter(
+                family.getId(), mobile, "PENDING", now)) {
             throw new DuplicateResourceException("A family invitation is already pending for this customer");
         }
         CustomerFamilyInvitation invitation = CustomerFamilyInvitation.create(
                 family.getId(), family.getOwnerUserId(), mobile, request.relation(),
                 now.plus(INVITATION_LIFETIME));
-        invitation.addressTo(memberUser.getId());
+        if (memberUser != null) {
+            invitation.addressTo(memberUser.getId());
+        }
         invitationRepository.saveAndFlush(invitation);
+        if (memberUser == null) {
+            IdentityUser owner = userRepository.findById(family.getOwnerUserId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Family owner not found"));
+            invitationSmsSender.send(mobile, owner.fullName());
+        }
         return FamilyMemberResponse.invited(
-                invitation.getId(), memberUser.fullName(), mobile, request.relation(), memberUser.getEmail());
+                invitation.getId(),
+                memberUser == null ? request.name() : memberUser.fullName(),
+                mobile,
+                request.relation(),
+                memberUser == null ? request.email() : memberUser.getEmail());
     }
 
     private void replaceWalletPermissions(

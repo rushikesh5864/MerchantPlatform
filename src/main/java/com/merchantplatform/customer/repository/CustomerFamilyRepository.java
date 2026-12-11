@@ -52,4 +52,32 @@ public interface CustomerFamilyRepository extends JpaRepository<CustomerFamily, 
             @Param("customerFamilyId") Long customerFamilyId,
             @Param("viewerUserId") Long viewerUserId);
 
+    @Query(value = """
+            SELECT merchant.merchant_code AS "merchantCode",
+                   merchant.business_name AS "businessName",
+                   merchant.mobile_number AS "mobileNo",
+                   merchant.business_description AS "businessDescription",
+                   merchant.status AS "status",
+                   wallet.balance AS "balance",
+                   wallet.account_type AS "accountType",
+                   wallet.id AS "walletAccountId",
+                   merchant.id AS "merchantId"
+              FROM app.customer_family_members family_member
+              JOIN app.customer_families family
+                ON family.id = family_member.customer_family_id
+               AND family.status = 'ACTIVE'
+              JOIN app.customer_family_member_wallet_permissions permission
+                ON permission.family_member_id = family_member.id
+              JOIN app.customer_wallet_accounts wallet
+                ON wallet.id = permission.wallet_account_id
+               AND wallet.customer_id = family.owner_user_id
+               AND wallet.status = 'ACTIVE'
+              JOIN app.merchants merchant ON merchant.id = wallet.merchant_id
+             WHERE family_member.user_id = :customerId
+               AND family_member.status = 'ACTIVE'
+             ORDER BY merchant.business_name, merchant.id, wallet.id
+            """, nativeQuery = true)
+    List<CustomerMerchantResponse> findGrantedFamilyMerchantAccountsByCustomerId(
+            @Param("customerId") Long customerId);
+
 }

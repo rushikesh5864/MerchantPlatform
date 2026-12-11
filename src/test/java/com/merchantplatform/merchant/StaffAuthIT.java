@@ -85,6 +85,27 @@ class StaffAuthIT extends AbstractPostgresIT {
     }
 
     @Test
+    void staffDetailsReturnPhotoUrlPresenceAndNoMerchantFields() throws Exception {
+        ApprovedMerchant merchant = approvedMerchant("Staff Details");
+        ResponseEntity<Map<String, Object>> added = addStaff(merchant, randomMobile(), "MERCHANT_CASHIER");
+        long staffId = ((Number) data(added).get("staffId")).longValue();
+        long userId = ((Number) data(added).get("userId")).longValue();
+        update("UPDATE app.identity_users SET profile_image_url = ? WHERE id = ?", "staff/avatar.png", userId);
+
+        Map<String, Object> details = data(get(
+                "/api/v1/merchants/" + merchant.merchantId() + "/staff/" + staffId, merchant.ownerToken()));
+        Map<String, Object> missing = data(get(
+                "/api/v1/merchants/" + merchant.merchantId() + "/staff/" + Long.MAX_VALUE, merchant.ownerToken()));
+
+        assertThat(details).containsEntry("present", true)
+                .containsEntry("profileImageUrl", "http://localhost:" + port
+                        + "/api/v1/profile-photos/STAFF/" + userId)
+                .doesNotContainKeys("merchantId", "merchantName", "businessName");
+        assertThat(missing).containsEntry("present", false)
+                .doesNotContainKeys("merchantId", "merchantName", "businessName");
+    }
+
+    @Test
     void staffCannotBeAddedBeforeTheMerchantIsApproved() {
         Map<String, Object> pending = signUpMerchant(randomMobile(), "Not Yet Approved");
 
@@ -239,17 +260,34 @@ class StaffAuthIT extends AbstractPostgresIT {
 
     @Test
     @SuppressWarnings("unchecked")
-    void staffListExcludesMerchantOwnerMembership() {
+    void staffListExcludesMerchantOwnerMembership() throws Exception {
         ApprovedMerchant merchant = approvedMerchant("Staff List");
-        addStaff(merchant, randomMobile(), "MERCHANT_CASHIER");
+        ResponseEntity<Map<String, Object>> added = addStaff(merchant, randomMobile(), "MERCHANT_CASHIER");
+        long userId = ((Number) data(added).get("userId")).longValue();
+        update("UPDATE app.identity_users SET profile_image_url = ? WHERE id = ?", "staff/avatar.png", userId);
 
         Map<String, Object> page = data(get("/api/v1/merchants/" + merchant.merchantId() + "/staff",
                 merchant.ownerToken()));
         List<Map<String, Object>> staff = (List<Map<String, Object>>) page.get("content");
 
+        assertThat(page).containsEntry("present", true);
         assertThat(staff).hasSize(1);
-        assertThat(staff.get(0)).containsEntry("role", "MERCHANT_CASHIER");
+        assertThat(staff.get(0)).containsEntry("role", "MERCHANT_CASHIER")
+                .containsEntry("profileImageUrl", "http://localhost:" + port
+                        + "/api/v1/profile-photos/STAFF/" + userId);
         assertThat(page.get("totalElements")).isEqualTo(1);
+    }
+
+    @Test
+    void staffListReportsAbsentWhenMerchantHasNoStaff() {
+        ApprovedMerchant merchant = approvedMerchant("No Staff Yet");
+
+        Map<String, Object> page = data(get("/api/v1/merchants/" + merchant.merchantId() + "/staff",
+                merchant.ownerToken()));
+
+        assertThat(page).containsEntry("present", false);
+        assertThat((List<?>) page.get("content")).isEmpty();
+        assertThat(page.get("totalElements")).isEqualTo(0);
     }
 
     @Test
