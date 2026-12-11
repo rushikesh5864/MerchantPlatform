@@ -1,7 +1,9 @@
 package com.merchantplatform.customer.controller;
 
 import com.merchantplatform.customer.dto.*;
+import com.merchantplatform.customer.entity.Customer;
 import com.merchantplatform.customer.service.CustomerMerchantService;
+import com.merchantplatform.merchant.dto.MerchantOfferResponse;
 import jakarta.validation.Valid;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -182,4 +184,14 @@ public class CustomerController {
             @RequestParam(defaultValue = "10") int size) {
         return ResponseEntity.ok(ApiResponse.success(customerService.searchCustomers(search, page, size)));
     }
+
+    @Operation(summary = "Delete customer by userId")
+    @PatchMapping("/delete-customer")
+    public ResponseEntity<ApiResponse<Customer>> inactiveCustomer(
+            @RequestParam Long userId) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                ApiResponse.success("Customer deleted successfully",
+                        customerService.inactiveCustomer(userId)));
+    }
+
 }

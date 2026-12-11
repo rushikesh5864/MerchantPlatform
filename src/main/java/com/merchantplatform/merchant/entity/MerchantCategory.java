@@ -17,6 +17,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import com.merchantplatform.common.enums.RecordStatus;
+import lombok.Setter;
 
 /**
  * Maps {@code app.merchant_categories}. Reference data seeded by database/seed/002_merchant_categories.sql.
@@ -24,7 +25,8 @@ import com.merchantplatform.common.enums.RecordStatus;
 @Entity
 @Table(name = "merchant_categories")
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Setter
+@NoArgsConstructor
 public class MerchantCategory {
 
     @Id

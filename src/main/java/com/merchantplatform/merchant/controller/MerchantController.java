@@ -127,4 +127,6 @@ public class MerchantController {
                 ApiResponse.success("Offer deleted successfully",
                         offerService.inactiveOffer(offerId, status)));
     }
+
+
 }
