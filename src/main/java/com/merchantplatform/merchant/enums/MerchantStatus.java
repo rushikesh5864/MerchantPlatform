@@ -11,7 +11,8 @@ public enum MerchantStatus {
     PENDING,
     ACTIVE,
     SUSPENDED,
-    REJECTED;
+    REJECTED,
+    INACTIVE;
 
     public boolean canMoveTo(MerchantStatus target) {
         return switch (this) {
@@ -19,6 +20,7 @@ public enum MerchantStatus {
             case ACTIVE -> target == SUSPENDED;
             case SUSPENDED -> target == ACTIVE;
             case REJECTED -> false;
+            case INACTIVE -> false;
         };
     }
 }

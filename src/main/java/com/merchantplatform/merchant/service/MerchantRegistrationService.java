@@ -1,6 +1,7 @@
 package com.merchantplatform.merchant.service;
 
 import com.merchantplatform.merchant.dto.*;
+import com.merchantplatform.merchant.entity.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -30,10 +31,6 @@ import com.merchantplatform.identity.service.MobileNumberNormalizer;
 import com.merchantplatform.identity.service.OtpService;
 import com.merchantplatform.identity.service.RoleAssignmentService;
 import com.merchantplatform.merchant.config.MerchantProperties;
-import com.merchantplatform.merchant.entity.Merchant;
-import com.merchantplatform.merchant.entity.MerchantAddress;
-import com.merchantplatform.merchant.entity.MerchantCategory;
-import com.merchantplatform.merchant.entity.MerchantStaff;
 import com.merchantplatform.merchant.enums.MerchantStatus;
 import com.merchantplatform.merchant.enums.StaffStatus;
 import com.merchantplatform.merchant.repository.MerchantAddressRepository;
@@ -43,6 +40,7 @@ import com.merchantplatform.merchant.repository.MerchantStaffRepository;
 import com.merchantplatform.qr.service.QrCodeService;
 import com.merchantplatform.wallet.service.MerchantWalletService;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -231,4 +229,39 @@ public class MerchantRegistrationService {
         return merchantCategoryDetailsDto;
     }
 
+    public MerchantDetailsDto deleteMerchant(Long merchantId) {
+        Merchant merchant = merchantRepository.findById(merchantId)
+                .orElseThrow(() -> new RuntimeException("Merchant not found for merchantId: " + merchantId));
+
+        merchant.setStatus(MerchantStatus.INACTIVE);
+        merchant.setUpdatedAt(Instant.now());
+        merchantRepository.save(merchant);
+        return toMerchantResponse(merchant);
+    }
+
+    public MerchantResponse updateMerchant(MerchantDto request) {
+        if (request.getMerchantId() != null) {
+            Merchant existingMerchant = merchantRepository.findById(request.getMerchantId())
+                    .orElseThrow(() -> new RuntimeException("Merchant not found for update : " + request.getMerchantId()));
+
+            existingMerchant.setCategoryId(request.getCategoryId());
+            existingMerchant.setOwnerUserId(request.getOwnerId());
+            existingMerchant.setBusinessName(request.getBusinessName());
+            existingMerchant.setBusinessDescription(request.getBusinessDescription());
+            existingMerchant.setUpdatedAt(Instant.now());
+            existingMerchant.setStatus(request.getStatus());
+            existingMerchant.setEmail(request.getEmail());
+            existingMerchant.setQrCodePath(request.getQrCodePath());
+            existingMerchant.setMerchantCode(request.getMerchantCode());
+            existingMerchant.setMobileNumber(request.getMobileNumber());
+
+            merchantRepository.save(existingMerchant);
+            log.info("Merchant {} updated successfully for : code {}, name {}", existingMerchant.getId(),
+                    existingMerchant.getMerchantCode(), existingMerchant.getBusinessName());
+            return merchantQueryService.toResponse(existingMerchant);
+        }
+    else{
+            throw new RuntimeException("Invalid merchant update request");
+        }
+    }
 }

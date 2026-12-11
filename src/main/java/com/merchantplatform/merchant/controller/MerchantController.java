@@ -128,5 +128,20 @@ public class MerchantController {
                         offerService.inactiveOffer(offerId, status)));
     }
 
+    @Operation(summary = "Delete merchants by merchantId")
+    @PatchMapping("/delete-merchant")
+    public ResponseEntity<ApiResponse<MerchantDetailsDto>> deleteMerchant(
+            @RequestParam Long merchantId) {
+            return ResponseEntity.status(HttpStatus.OK).
+                body(ApiResponse.success("Merchant deleted successfully",
+                        registrationService.deleteMerchant(merchantId)));
+    }
+
+    @Operation(summary = "Update merchant by merchantId")
+    @PutMapping("/update-merchant")
+    public ResponseEntity<ApiResponse<MerchantResponse>> updateMerchant(@RequestBody MerchantDto request) {
+        return ResponseEntity.ok(ApiResponse.success("Merchant updated successfully",
+                registrationService.updateMerchant( request)));
+    }
 
 }
