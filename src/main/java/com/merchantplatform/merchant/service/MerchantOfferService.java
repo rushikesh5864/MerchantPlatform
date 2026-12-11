@@ -92,7 +92,6 @@ public class MerchantOfferService {
         );
     }
 
-
     public ExploreMerchantWebsiteResponse exploreMerchantWebsiteAgainstMerchantId(Long merchantId) {
         MerchantDto merchant = merchantRepository.findById(merchantId)
                 .map(m -> new MerchantDto(
@@ -132,5 +131,46 @@ public class MerchantOfferService {
         exploreMerchantWebsiteResponse.setMerchantOfferDtoList(exploreMerchantWebsiteResponseList);
 
         return exploreMerchantWebsiteResponse;
+    }
+
+
+    public MerchantOfferResponse updateOffer(Long offerId, MerchantOfferRequest request) {
+        if(offerId != null && request != null) {
+            log.info("Updating offer for offerId: {} with details: {}", offerId, request.toString());
+            MerchantOffer existingOffer = merchantOfferRepository.findById(offerId)
+                    .orElseThrow(() -> new RuntimeException("Offer not found for offerId: " + offerId));
+
+            existingOffer.setTitle(request.title());
+            existingOffer.setDescription(request.description());
+            existingOffer.setServiceName(request.serviceName());
+            existingOffer.setOfferType(request.offerType());
+            existingOffer.setDiscountValue(request.discountValue());
+            existingOffer.setMinimumPurchaseAmount(request.minimumPurchaseAmount());
+            existingOffer.setMaximumDiscountAmount(request.maximumDiscountAmount());
+            existingOffer.setBuyQuantity(request.buyQuantity());
+            existingOffer.setGetQuantity(request.getQuantity());
+            existingOffer.setImageUrl(request.imageUrl());
+            existingOffer.setStartDate(request.startDate());
+            existingOffer.setEndDate(request.endDate());
+            existingOffer.setUpdatedAt(Instant.now());
+            existingOffer.setStatus(request.status());
+
+            merchantOfferRepository.save(existingOffer);
+            return toMerchantOfferResponse(existingOffer);
+        } else {
+            log.error("Invalid request: {}", request);
+            throw new IllegalArgumentException("Invalid request data, offerId is required");
+        }
+    }
+
+    public MerchantOfferResponse inactiveOffer(Long offerId, String status) {
+        MerchantOffer existingOffer = merchantOfferRepository.findById(offerId)
+                .orElseThrow(() -> new RuntimeException("Offer not found for offerId: " + offerId));
+
+        existingOffer.setStatus(status);
+        existingOffer.setUpdatedAt(Instant.now());
+
+        merchantOfferRepository.save(existingOffer);
+        return toMerchantOfferResponse(existingOffer);
     }
 }
