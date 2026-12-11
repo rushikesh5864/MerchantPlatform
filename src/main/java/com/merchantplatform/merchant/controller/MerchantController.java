@@ -110,4 +110,21 @@ public class MerchantController {
                         offerService.exploreMerchantWebsiteAgainstMerchantId(merchantId)));
     }
 
+    @Operation(summary = "Update offer for merchant by merchantId and offerId")
+    @PutMapping("/update-offer")
+    public ResponseEntity<ApiResponse<MerchantOfferResponse>> updateOffer(
+            @RequestParam Long offerId, @RequestBody MerchantOfferRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                ApiResponse.success("Offer updated successfully",
+                        offerService.updateOffer(offerId, request)));
+    }
+
+    @Operation(summary = "Delete offer for merchant offerId")
+    @PatchMapping("/delete-offer")
+    public ResponseEntity<ApiResponse<MerchantOfferResponse>> inactiveOffer(
+            @RequestParam Long offerId, @RequestParam String status) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                ApiResponse.success("Offer deleted successfully",
+                        offerService.inactiveOffer(offerId, status)));
+    }
 }
