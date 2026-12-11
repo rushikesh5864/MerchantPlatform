@@ -20,8 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.merchantplatform.common.constants.ApiPaths;
 import com.merchantplatform.common.response.ApiResponse;
-import com.merchantplatform.common.response.PageResponse;
 import com.merchantplatform.merchant.dto.StaffCreateRequest;
+import com.merchantplatform.merchant.dto.StaffDetailsResponse;
+import com.merchantplatform.merchant.dto.StaffListResponse;
 import com.merchantplatform.merchant.dto.StaffResponse;
 import com.merchantplatform.merchant.dto.StaffUpdateRequest;
 import com.merchantplatform.merchant.enums.StaffStatus;
@@ -53,16 +54,17 @@ public class StaffController {
 
     @Operation(summary = "List staff (newest first), optionally by status")
     @GetMapping
-    public ResponseEntity<ApiResponse<PageResponse<StaffResponse>>> list(@PathVariable Long merchantId,
-                                                                         @RequestParam(required = false) StaffStatus status,
-                                                                         @RequestParam(defaultValue = "0") int page,
-                                                                         @RequestParam(defaultValue = "20") int size) {
+    public ResponseEntity<ApiResponse<StaffListResponse>> list(@PathVariable Long merchantId,
+                                                               @RequestParam(required = false) StaffStatus status,
+                                                               @RequestParam(defaultValue = "0") int page,
+                                                               @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(ApiResponse.success(staffService.listStaff(merchantId, status, page, size)));
     }
 
-    @Operation(summary = "Get one staff member")
+    @Operation(summary = "Get staff details and profile photo; present is false when the staff member is absent")
     @GetMapping("/{staffId}")
-    public ResponseEntity<ApiResponse<StaffResponse>> get(@PathVariable Long merchantId, @PathVariable Long staffId) {
+    public ResponseEntity<ApiResponse<StaffDetailsResponse>> get(@PathVariable Long merchantId,
+                                                                 @PathVariable Long staffId) {
         return ResponseEntity.ok(ApiResponse.success(staffService.getStaff(merchantId, staffId)));
     }
 

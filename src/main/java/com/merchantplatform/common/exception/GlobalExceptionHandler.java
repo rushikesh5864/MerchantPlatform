@@ -33,6 +33,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.merchantplatform.common.response.ApiResponse;
 import com.merchantplatform.common.response.FieldViolation;
+import com.merchantplatform.notification.sms.SmsDeliveryException;
 
 /**
  * Maps every exception raised inside controllers to the standard {@link ApiResponse} envelope.
@@ -56,6 +57,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException ex) {
         log.warn("Request rejected: {} ({})", ex.getMessage(), ex.getClass().getSimpleName());
         return build(ex.getStatus(), ex.getMessage());
+    }
+
+    @ExceptionHandler(SmsDeliveryException.class)
+    public ResponseEntity<ApiResponse<Void>> handleSmsDelivery(SmsDeliveryException ex) {
+        log.error("Family invitation SMS delivery failed: {}", ex.getClass().getSimpleName());
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "The family invitation could not be sent. Please try again later");
     }
 
     /** Raised by {@code @PreAuthorize} and other method security inside controllers and services. */

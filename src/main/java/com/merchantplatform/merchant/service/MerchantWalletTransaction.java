@@ -142,4 +142,27 @@ public class MerchantWalletTransaction {
         transaction.createdAt = Instant.now();
         return transaction;
     }
+
+    public static MerchantWalletTransaction guestCheckout(Long walletId, String transactionNumber,
+                                                           String paymentMethod, BigDecimal amount,
+                                                           BigDecimal balanceBefore, BigDecimal balanceAfter,
+                                                           Long actorId, Long staffId, UUID idempotencyKey,
+                                                           String description, Instant createdAt) {
+        MerchantWalletTransaction transaction = new MerchantWalletTransaction();
+        transaction.merchantWalletId = walletId;
+        transaction.transactionNumber = transactionNumber;
+        transaction.transactionType = "CREDIT";
+        transaction.status = "SUCCESS";
+        transaction.paymentMethod = paymentMethod;
+        transaction.amount = amount;
+        transaction.idempotencyKey = idempotencyKey;
+        transaction.referenceType = "GUEST_CHECKOUT";
+        transaction.performedByUserId = actorId;
+        transaction.staffId = staffId;
+        transaction.description = description;
+        transaction.balanceBefore = balanceBefore;
+        transaction.balanceAfter = balanceAfter;
+        transaction.createdAt = createdAt;
+        return transaction;
+    }
 }

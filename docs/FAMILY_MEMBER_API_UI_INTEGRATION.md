@@ -19,14 +19,15 @@ This is the consolidated UI reference for the owner-issued, customer-approved fa
   ```
 
 - `timestamp` and other timestamps are ISO-8601 UTC. Mobile numbers are normalized by the API (for example, `+919876543210`).
-- Only active, registered customers can be invited. Invitations are stored in the platform and expire after 30 days. The recipient sees the pending invitation in-app through FAM-04 after logging in. No SMS or push notification provider is configured.
+- Invitations are stored in the platform and expire after 30 days. Registered recipients see them in-app through FAM-04 without an SMS. Unregistered recipients receive an SMS with the configured customer login URL; after registration with the same mobile number, the pending invitation is associated with their account. Acceptance is always explicit.
 
-## Flow A — Owner invites a registered customer
+## Flow A — Owner invites a customer
 
 1. Optionally load the owner’s family using **FAM-01**.
-2. Submit the registered customer’s mobile using **FAM-03**.
-3. Show the returned invitation as `PENDING`; do not treat it as a family member yet. The owner can refresh **FAM-02** after the invitee accepts to load active members.
-4. Do not send wallet access IDs with the invitation. Wallet permission is a separate owner action after acceptance (FAM-09, FAM-10, and FAM-11).
+2. Submit the customer’s mobile using **FAM-03**.
+3. If already registered, the invitation is created without sending SMS. If unregistered, the invitation is created and an SMS is sent with the customer login/registration URL.
+4. Show the returned invitation as `PENDING`; do not treat it as a family member yet. The owner can refresh **FAM-02** after the invitee accepts to load active members.
+5. Do not send wallet access IDs with the invitation. Wallet permission is a separate owner action after acceptance (FAM-09, FAM-10, and FAM-11).
 
 ### FAM-01 — Get my family
 
@@ -92,7 +93,7 @@ Request body:
 
 `members` must contain 1–50 entries. For each member, `name` (up to 150 characters), `mobNo`, and `relation` (up to 50 characters) are required. `email` and `gender` are optional. Do not send non-empty `walletAccountIds`; wallet grants are handled separately after acceptance.
 
-The number must belong to an active registered customer. The API creates an invitation, not a membership. The returned item has `status: "PENDING"`, an `invitationId`, and null `familyMemberId`/`customerId`. For example:
+The API creates an invitation, not a membership. If the number belongs to an active registered customer, the invite is bound to that account and no SMS is sent. If it is unregistered, the invitation is stored with no `invited_user_id` and an SMS is sent to that normalized number. The returned item has `status: "PENDING"`, an `invitationId`, and null `familyMemberId`/`customerId`. For example:
 
 ```json
 {
@@ -114,15 +115,22 @@ The number must belong to an active registered customer. The API creates an invi
 }
 ```
 
-An unregistered mobile number is rejected with `400 Bad Request`; register that customer first, then invite the registered number.
+The request must not include a non-empty `walletAccountIds`; wallet grants are possible only after acceptance. A duplicate pending invitation for the same family and mobile is rejected. In mock mode, the invite is created and SMS delivery is recorded as simulated in the server log without sending a message. In MSG91 mode, provider/configuration errors return `503 Service Unavailable` and roll back the invitation write.
 
-## Flow B — Invitee accepts or rejects
+## Flow B — Unregistered invitee registers and responds
 
-1. The owner first creates an invitation for the registered customer using **FAM-03**.
-2. The invitee logs in using **AUTH-02** (or uses their existing authenticated session).
-3. Call **FAM-04** using the invitee’s token and show the family name, owner details, and relation.
-4. The invitee chooses Accept or Reject. Call exactly one of **FAM-05** or **FAM-06** using that invitation’s `invitationId`.
-5. After acceptance, the invitee can load joined family details using **FAM-08**. The owner can refresh **FAM-02** to see the active member and then separately configure wallet access with **FAM-09**, **FAM-10**, and **FAM-11**.
+1. The owner creates the invitation using **FAM-03**. In mock mode delivery is simulated; in MSG91 mode, the platform sends the login URL in an SMS only when the number is unregistered.
+2. The invitee opens the link and registers using **AUTH-01** and the same mobile number. Registration associates all unexpired pending invitations for that normalized number with the new identity. It does not create membership or accept invitations.
+3. The invitee logs in using **AUTH-02** if they are not already authenticated after registration.
+4. Call **FAM-04** using the invitee’s token and show the family name, owner details, and relation.
+5. The invitee chooses Accept or Reject. Call exactly one of **FAM-05** or **FAM-06** using that invitation’s `invitationId`.
+6. After acceptance, the invitee can load joined family details using **FAM-08**. The owner can refresh **FAM-02** to see the active member and then separately configure wallet access with **FAM-09**, **FAM-10**, and **FAM-11**.
+
+### SMS gateway configuration
+
+The backend defaults to `SMS_PROVIDER=MOCK`, which logs that delivery was simulated and does not send an SMS or require provider credentials. For live delivery, set `SMS_PROVIDER=MSG91` and configure `MSG91_AUTH_KEY`, `MSG91_FAMILY_INVITATION_TEMPLATE_ID`, `APPLICATION_NAME`, and `CUSTOMER_LOGIN_URL` in the deployment environment. The configured MSG91 template must contain three approved DLT placeholders corresponding to `VAR1` (inviter name), `VAR2` (application name), and `VAR3` (customer login/registration URL). `MSG91_FLOW_API_URL` defaults to MSG91's Flow endpoint and should normally remain unchanged. Never put the auth key in source control or client/UI configuration.
+
+The template's rendered SMS should communicate that the inviter invited the recipient to join their family and direct them to register or log in using the same mobile number to respond to the invitation. For example: “Rushi has invited you to join their family on Merchant Platform. Register or log in using your mobile number to view and respond to the invitation. Register/Login: https://customer.example.com/login”.
 
 ### AUTH-01 — Register customer
 
@@ -146,7 +154,7 @@ Request body:
 }
 ```
 
-Registration is a prerequisite only if the intended invitee does not yet have an account; an owner cannot create an invitation for an unregistered number. Once registered, the owner must submit the invitation through FAM-03 and the invitee must log in to view it. `password` is currently validated as exactly four digits. The current registration request/handler does not require an OTP field.
+Use the same mobile number that received the invitation. Registration associates matching pending invitations but does not activate membership. `password` is currently validated as exactly four digits. The current registration request/handler does not require an OTP field.
 
 Success response (`data`, abbreviated):
 
@@ -167,7 +175,7 @@ Success response (`data`, abbreviated):
 }
 ```
 
-Use `data.accessToken` as the bearer token for FAM-04–FAM-08. Registration alone does not create or accept a family invitation.
+Use `data.accessToken` as the bearer token for FAM-04–FAM-08. Registration associates the invitation but does not accept it.
 
 ### AUTH-02 — Customer login
 
@@ -324,8 +332,8 @@ The listed IDs must be active wallets owned by the family owner. This replaces t
 |---|---|---|---|
 | FAM-01 | Owner family screen | Family owner | Load/display the owner’s family and retain `familyId` if needed. |
 | FAM-02 | Owner members list | Family owner | Render active memberships only; refresh after acceptance. |
-| FAM-03 | Add member form | Family owner | Submit registered customer mobile. Show `PENDING` invitation using `invitationId`; never show as an active member until accepted. |
-| AUTH-01 | Customer registration prerequisite | Invitee (no token) | Only if the target has no account; registration must finish before the owner can invite them. |
+| FAM-03 | Add member form | Family owner | Submit customer mobile. Show `PENDING` invitation using `invitationId`; never show as active until accepted. Backend sends SMS only for unregistered numbers. |
+| AUTH-01 | Customer registration from SMS link | Invitee (no token) | Register with the same mobile number that received the SMS; registration associates pending invites but does not accept them. |
 | AUTH-02 | Invitee login | Invitee (no token) | Authenticate to retrieve the bearer token used by invitation endpoints. |
 | FAM-04 | Invitee pending invitations | Invitee | Fetch on successful registration/login and when opening/refreshing the invitations screen. Render owner/family details and action buttons. |
 | FAM-05 | Accept button | Invitee | Submit the selected invitation ID once; update local invitation state to accepted/remove it from pending. |
@@ -337,12 +345,12 @@ The listed IDs must be active wallets owned by the family owner. This replaces t
 
 ### State and error handling
 
-- FAM-03 returns pending invitations only. `familyMemberId` and `customerId` are null until acceptance; `invitationId` identifies the pending invitation.
+- FAM-03 returns pending invitations only. `familyMemberId` and `customerId` are null until acceptance; `invitationId` identifies the pending invitation. SMS delivery is attempted only for numbers with no registered identity.
 - FAM-04 only returns pending invitations. Do not expect accepted/rejected invitations to remain in that list.
 - FAM-01 and FAM-02 are scoped to the authenticated owner’s own family. Accepted invitees should use FAM-08 to view joined-family details.
 - Family membership does not grant wallet access. FAM-05 must not be interpreted as permission to use any owner wallet; the owner must separately use FAM-11.
 - A response with `success: false` uses the common error envelope (`success`, `message`, `data`, `timestamp`). Display a suitable error and preserve the current screen state; for example, an expired or already-answered invitation must not be shown as successfully accepted.
-- A `404` on accept/reject can mean the invitation is not addressed to the authenticated customer or does not exist. A `400` can mean it is no longer pending or has expired, or the owner attempted to invite an unregistered customer or include wallet grants with the invitation. On a response error, refresh FAM-04 before presenting the final state.
+- A `404` on accept/reject can mean the invitation is not addressed to the authenticated customer or does not exist. A `400` can mean it is no longer pending or has expired, or the owner included wallet grants with the invitation. A `503` from FAM-03 in MSG91 mode means delivery failed; the invitation transaction was rolled back and the owner may retry once gateway configuration/delivery is restored. On invitation response errors, refresh FAM-04 before presenting the final state.
 
 ## Family wallet payment access
 

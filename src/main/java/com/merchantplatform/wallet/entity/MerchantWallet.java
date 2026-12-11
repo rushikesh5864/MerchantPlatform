@@ -81,4 +81,8 @@ public class MerchantWallet {
         totalSales = totalSales.add(amount);
         walletBalance = walletBalance.subtract(amount);
     }
+
+    public void recordGuestSale(BigDecimal amount) {
+        totalSales = totalSales.add(amount);
+    }
 }

@@ -26,6 +26,7 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
                m.status AS "status",
                cwa.balance AS "balance",
                cwa.account_type AS "accountType",
+               cwa.id AS "walletAccountId",
                m.id AS "merchantId"
         FROM app.customers c
         JOIN app.customer_wallet_accounts cwa ON cwa.customer_id = c.user_id

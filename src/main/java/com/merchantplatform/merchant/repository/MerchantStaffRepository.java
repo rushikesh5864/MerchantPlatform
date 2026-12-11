@@ -59,7 +59,8 @@ public interface MerchantStaffRepository extends JpaRepository<MerchantStaff, Lo
 
     @Query(value = """
             select new com.merchantplatform.merchant.dto.StaffView(
-                       ms.id, u.id, u.firstName, u.lastName, u.mobileNumber, u.email, ms.role, ms.status,
+                       ms.id, u.id, u.firstName, u.lastName, u.mobileNumber, u.email, u.profileImageUrl,
+                       ms.role, ms.status,
                        u.status, ms.createdAt)
               from MerchantStaff ms
               join IdentityUser u on u.id = ms.userId
@@ -82,12 +83,14 @@ public interface MerchantStaffRepository extends JpaRepository<MerchantStaff, Lo
 
     @Query("""
             select new com.merchantplatform.merchant.dto.StaffView(
-                       ms.id, u.id, u.firstName, u.lastName, u.mobileNumber, u.email, ms.role, ms.status,
-                       u.status, ms.createdAt)
+                        ms.id, u.id, u.firstName, u.lastName, u.mobileNumber, u.email, u.profileImageUrl,
+                        ms.role, ms.status,
+                        u.status, ms.createdAt)
               from MerchantStaff ms
               join IdentityUser u on u.id = ms.userId
-             where ms.id = :staffId
-               and ms.merchantId = :merchantId
+              where ms.id = :staffId
+                and ms.merchantId = :merchantId
+                and ms.role <> 'MERCHANT_OWNER'
             """)
     Optional<StaffView> findStaffView(@Param("merchantId") Long merchantId, @Param("staffId") Long staffId);
 

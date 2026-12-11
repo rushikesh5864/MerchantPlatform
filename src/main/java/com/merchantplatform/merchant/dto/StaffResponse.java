@@ -16,13 +16,14 @@ public record StaffResponse(
         String lastName,
         String mobileNumber,
         String email,
+        String profileImageUrl,
         String role,
         String status,
         String accountStatus,
         String nextStep,
         Instant addedAt) {
 
-    public static StaffResponse from(StaffView view) {
+    public static StaffResponse from(StaffView view, String profileImageUrl) {
         String nextStep = null;
         if (view.status() == com.merchantplatform.merchant.enums.StaffStatus.PENDING) {
             nextStep = view.accountStatus() == com.merchantplatform.identity.enums.UserStatus.PENDING
@@ -30,6 +31,7 @@ public record StaffResponse(
                     : "ACCEPT_INVITATION";
         }
         return new StaffResponse(view.staffId(), view.userId(), view.firstName(), view.lastName(), view.mobileNumber(),
-                view.email(), view.role(), view.status().name(), view.accountStatus().name(), nextStep, view.addedAt());
+                view.email(), profileImageUrl, view.role(), view.status().name(), view.accountStatus().name(), nextStep,
+                view.addedAt());
     }
 }

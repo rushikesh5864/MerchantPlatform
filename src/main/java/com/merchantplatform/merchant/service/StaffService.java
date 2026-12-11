@@ -22,7 +22,6 @@ import com.merchantplatform.audit.service.AuditService.AuditEntry;
 import com.merchantplatform.common.exception.BusinessValidationException;
 import com.merchantplatform.common.exception.DuplicateResourceException;
 import com.merchantplatform.common.exception.ResourceNotFoundException;
-import com.merchantplatform.common.response.PageResponse;
 import com.merchantplatform.common.util.LogMasking;
 import com.merchantplatform.identity.RoleCodes;
 import com.merchantplatform.identity.entity.IdentityUser;
@@ -31,6 +30,7 @@ import com.merchantplatform.identity.enums.UserType;
 import com.merchantplatform.identity.repository.IdentityUserRepository;
 import com.merchantplatform.identity.service.AuthService;
 import com.merchantplatform.identity.service.MobileNumberNormalizer;
+import com.merchantplatform.identity.service.ProfilePhotoUrlBuilder;
 import com.merchantplatform.identity.service.RoleAssignmentService;
 import com.merchantplatform.merchant.entity.MerchantStaff;
 import com.merchantplatform.merchant.enums.StaffStatus;
@@ -63,11 +63,13 @@ public class StaffService {
     private final MobileNumberNormalizer mobileNumberNormalizer;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
+    private final ProfilePhotoUrlBuilder profilePhotoUrlBuilder;
 
     public StaffService(MerchantAccessService accessService, MerchantStaffRepository staffRepository,
                         MerchantMembershipService membershipService, IdentityUserRepository userRepository,
                         RoleAssignmentService roleAssignmentService, MobileNumberNormalizer mobileNumberNormalizer,
-                        PasswordEncoder passwordEncoder, AuditService auditService) {
+                        PasswordEncoder passwordEncoder, AuditService auditService,
+                        ProfilePhotoUrlBuilder profilePhotoUrlBuilder) {
         this.accessService = accessService;
         this.staffRepository = staffRepository;
         this.membershipService = membershipService;
@@ -76,6 +78,7 @@ public class StaffService {
         this.mobileNumberNormalizer = mobileNumberNormalizer;
         this.passwordEncoder = passwordEncoder;
         this.auditService = auditService;
+        this.profilePhotoUrlBuilder = profilePhotoUrlBuilder;
     }
 
     // ---- owner side ----------------------------------------------------------------------------------------
@@ -121,18 +124,23 @@ public class StaffService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<StaffResponse> listStaff(Long merchantId, StaffStatus status, int page, int size) {
+    public StaffListResponse listStaff(Long merchantId, StaffStatus status, int page, int size) {
 //        accessService.requirePermission(merchantId, STAFF_MANAGE);
         Set<StaffStatus> statuses = status == null ? ALL_STATUSES : EnumSet.of(status);
         PageRequest pageRequest = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
                 Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
-        return PageResponse.from(staffRepository.findStaff(merchantId, statuses, pageRequest), StaffResponse::from);
+        return StaffListResponse.from(staffRepository.findStaff(merchantId, statuses, pageRequest)
+                .map(staff -> StaffResponse.from(staff,
+                        profilePhotoUrlBuilder.toUrl(staff.userId(), staff.profileImagePath()))));
     }
 
     @Transactional(readOnly = true)
-    public StaffResponse getStaff(Long merchantId, Long staffId) {
+    public StaffDetailsResponse getStaff(Long merchantId, Long staffId) {
         accessService.requirePermission(merchantId, STAFF_MANAGE);
-        return view(merchantId, staffId);
+        return staffRepository.findStaffView(merchantId, staffId)
+                .map(staff -> StaffDetailsResponse.from(staff,
+                        profilePhotoUrlBuilder.toUrl(staff.userId(), staff.profileImagePath())))
+                .orElseGet(StaffDetailsResponse::notPresent);
     }
 
     @Transactional
@@ -206,7 +214,8 @@ public class StaffService {
 
     private StaffResponse view(Long merchantId, Long staffId) {
         return staffRepository.findStaffView(merchantId, staffId)
-                .map(StaffResponse::from)
+                .map(staff -> StaffResponse.from(staff,
+                        profilePhotoUrlBuilder.toUrl(staff.userId(), staff.profileImagePath())))
                 .orElseThrow(() -> new ResourceNotFoundException("Staff member not found"));
     }
 

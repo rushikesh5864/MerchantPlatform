@@ -19,6 +19,7 @@ public record StaffView(
         String lastName,
         String mobileNumber,
         String email,
+        String profileImagePath,
         String role,
         StaffStatus status,
         UserStatus accountStatus,

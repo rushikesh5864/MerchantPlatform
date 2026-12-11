@@ -105,7 +105,8 @@ public class WalletTransactionHistoryService {
                 transaction.getReferenceType(),
                 transaction.getAmount(), transaction.getStatus(), transaction.getTransactionDate(),
                 merchantTransactionDescription(transaction), transaction.getTransactionReferenceNumber(),
-                transaction.getPaymentMethod(), transaction.getCustomerUserId(), transaction.getCustomerName(),
+                transaction.getPaymentMethod(), "GUEST_CHECKOUT".equals(transaction.getReferenceType()),
+                transaction.getCustomerUserId(), transaction.getCustomerName(),
                 transaction.getCustomerMobileNumber(), transaction.getWalletOwnerUserId(),
                 transaction.getWalletOwnerName(), transaction.getPerformedByUserId(),
                 transaction.getPerformedByName(), transaction.getStaffId(), transaction.getStaffName()));
@@ -127,7 +128,8 @@ public class WalletTransactionHistoryService {
                 transaction.getReferenceType(),
                 transaction.getAmount(), transaction.getStatus(), transaction.getTransactionDate(),
                 merchantTransactionDescription(transaction), transaction.getTransactionReferenceNumber(),
-                transaction.getPaymentMethod(), transaction.getCustomerUserId(), transaction.getCustomerName(),
+                transaction.getPaymentMethod(), "GUEST_CHECKOUT".equals(transaction.getReferenceType()),
+                transaction.getCustomerUserId(), transaction.getCustomerName(),
                 transaction.getCustomerMobileNumber(), transaction.getWalletOwnerUserId(),
                 transaction.getWalletOwnerName(), transaction.getPerformedByUserId(),
                 transaction.getPerformedByName(), transaction.getStaffId(), transaction.getStaffName()));
