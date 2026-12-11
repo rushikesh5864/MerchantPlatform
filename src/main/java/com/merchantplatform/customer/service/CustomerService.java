@@ -1,13 +1,18 @@
 package com.merchantplatform.customer.service;
 
+import com.merchantplatform.common.enums.RecordStatus;
 import com.merchantplatform.customer.dto.CustomerSearchResponse;
+import com.merchantplatform.customer.entity.Customer;
 import com.merchantplatform.customer.repository.CustomerRepository;
+import com.merchantplatform.merchant.dto.MerchantOfferResponse;
+import com.merchantplatform.merchant.entity.MerchantOffer;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 
@@ -39,4 +44,16 @@ public class CustomerService {
                 (Long) row[6]
         ));
     }
+
+
+    public Customer inactiveCustomer(Long userId) {
+       Customer customer = customerRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("Customer not found for userId: " + userId));
+
+        customer.setStatus(RecordStatus.INACTIVE);
+        customer.setUpdatedAt(Instant.now());
+
+        return customerRepository.save(customer);
+    }
+
 }
