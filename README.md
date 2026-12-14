@@ -76,6 +76,8 @@ Update `015_customer_merchant_payment_staff_attribution.sql` adds nullable staff
 
 An authenticated customer with the `WALLET_PAY` permission can pay an active merchant from their own active merchant-specific wallet. A family member can also select an owner's wallet only when the owner has explicitly shared that exact wallet with the member. `GET /api/v1/customers/me/wallets` returns the caller's active individual wallets and explicitly shared family wallets grouped as `individualWallets` (`OWN`) and `familyWallets` (`FAMILY`), including live balances and wallet owner names. The UI should select a wallet for the merchant being paid and send its `walletAccountId`. The existing flat `GET /api/v1/customers/wallet-visibility` endpoint remains available for compatibility:
 
+`GET /api/v1/customers/me/wallets/merchants/{merchantId}` returns only the authenticated customer's active individual wallet and any explicitly shared, active family wallets for that merchant. Each wallet identifies its type, account, owner, merchant, and—when it is a family wallet—family ID and name. Balances are read from the existing owner wallet accounts; this endpoint does not create wallet accounts or modify balances. An unknown merchant returns `404`.
+
 ```http
 POST /api/v1/me/wallet/merchants/{merchantId}/transfers
 Authorization: Bearer <customer-access-token>
