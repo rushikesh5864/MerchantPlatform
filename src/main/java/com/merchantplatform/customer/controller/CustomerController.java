@@ -152,9 +152,9 @@ public class CustomerController {
     @Operation(summary = "Get merchants and wallet accounts details for a customer")
     @GetMapping("/merchants-accounts")
     public ResponseEntity<ApiResponse<List<CustomerMerchantResponse>>> getMerchants(
-            @RequestParam("cust_id") Long customerId) {
+            @RequestParam("userId") Long userId) {
         return ResponseEntity.ok(ApiResponse.success(
-                customerMerchantService.getMerchants(customerId)));
+                customerMerchantService.getMerchants(userId)));
     }
 
     @Operation(summary = "Get merchants and wallet accounts details for a customerFamily")

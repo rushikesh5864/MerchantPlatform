@@ -85,6 +85,9 @@ public interface CustomerWalletTransactionRepository extends JpaRepository<Custo
     Optional<CustomerWalletTransaction> findByTransactionNumberAndPerformedByUserId(String transactionNumber,
                                                                                      Long performedByUserId);
 
+    Optional<CustomerWalletTransaction> findByTransactionNumberAndReferenceType(
+            String transactionNumber, String referenceType);
+
     interface CustomerHistoryRow {
 
         String getTransactionNumber();

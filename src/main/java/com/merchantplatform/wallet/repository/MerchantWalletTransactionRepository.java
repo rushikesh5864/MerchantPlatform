@@ -28,6 +28,7 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
                    mwt.payment_method AS "paymentMethod",
                    customer.user_id AS "customerUserId",
                    CASE WHEN mwt.reference_type = 'GUEST_CHECKOUT' THEN 'Guest'
+                        WHEN mwt.reference_type = 'CUSTOMER_GUEST_CHECKOUT' THEN customer.name
                         ELSE COALESCE(NULLIF(TRIM(CONCAT_WS(' ', initiator.first_name, initiator.last_name)), ''),
                                       initiator_customer.name, customer.name)
                    END AS "customerName",
@@ -50,6 +51,8 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
                        CASE WHEN mwt.reference_type IN ('CUSTOMER_WALLET_TOP_UP',
                                                        'CUSTOMER_WALLET_PROMOTIONAL_BONUS',
                                                        'CUSTOMER_MERCHANT_TRANSFER')
+                            THEN mwt.reference_id
+                            WHEN mwt.reference_type = 'CUSTOMER_GUEST_CHECKOUT'
                             THEN mwt.reference_id END)
             LEFT JOIN app.customers customer ON customer.user_id = cwa.customer_id
             LEFT JOIN app.identity_users customer_user ON customer_user.id = cwa.customer_id
@@ -79,6 +82,8 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
                        CASE WHEN mwt.reference_type IN ('CUSTOMER_WALLET_TOP_UP',
                                                        'CUSTOMER_WALLET_PROMOTIONAL_BONUS',
                                                        'CUSTOMER_MERCHANT_TRANSFER')
+                            THEN mwt.reference_id
+                            WHEN mwt.reference_type = 'CUSTOMER_GUEST_CHECKOUT'
                             THEN mwt.reference_id END)
             WHERE mw.merchant_id = :merchantId
               AND (CAST(:customerUserId AS bigint) IS NULL OR cwa.customer_id = :customerUserId)
@@ -110,7 +115,8 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
             FROM app.merchant_wallet_transactions mwt
             WHERE mwt.merchant_wallet_id = (
                   SELECT wallet.id FROM app.merchant_wallets wallet WHERE wallet.merchant_id = :merchantId)
-              AND mwt.reference_type IN ('CUSTOMER_MERCHANT_TRANSFER', 'GUEST_CHECKOUT')
+              AND mwt.reference_type IN (
+                  'CUSTOMER_MERCHANT_TRANSFER', 'GUEST_CHECKOUT', 'CUSTOMER_GUEST_CHECKOUT')
               AND mwt.transaction_type = 'CREDIT'
               AND mwt.status = 'SUCCESS'
               AND mwt.created_at >= :fromInstant
