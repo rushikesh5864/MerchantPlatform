@@ -144,4 +144,6 @@ public class MerchantController {
                 registrationService.updateMerchant( request)));
     }
 
+
+
 }

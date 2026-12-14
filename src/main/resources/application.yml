@@ -44,7 +44,9 @@ spring:
 
   servlet:
     multipart:
+      enabled: true
       max-file-size: ${PROFILE_PHOTO_MAX_FILE_SIZE:5MB}
+      max-request-size: 50MB
 
 server:
   port: ${SERVER_PORT:8080}
@@ -127,6 +129,9 @@ app:
       mobile: ${ADMIN_BOOTSTRAP_MOBILE:9000000001}
       password: ${ADMIN_BOOTSTRAP_PASSWORD:Admin12345}
       first-name: ${ADMIN_BOOTSTRAP_NAME:Platform Admin}
+  upload:
+    website-directory: D:/merchant-platform/uploads/merchant-websites
+    website-public-url: /uploads/merchant-websites
 
 logging:
   level:
