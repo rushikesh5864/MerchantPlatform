@@ -14,5 +14,9 @@ public record GuestCheckoutResponse(
         Instant transactionDate,
         Long staffId,
         BigDecimal merchantBalanceBefore,
-        BigDecimal merchantBalanceAfter) {
+        BigDecimal merchantBalanceAfter,
+        Long customerUserId,
+        Long customerWalletId,
+        BigDecimal customerBalanceBefore,
+        BigDecimal customerBalanceAfter) {
 }

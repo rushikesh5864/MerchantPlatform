@@ -165,4 +165,16 @@ public class MerchantWalletTransaction {
         transaction.createdAt = createdAt;
         return transaction;
     }
+
+    public static MerchantWalletTransaction registeredGuestCheckout(
+            Long walletId, String transactionNumber, String paymentMethod, BigDecimal amount,
+            BigDecimal balanceBefore, BigDecimal balanceAfter, Long actorId, Long staffId,
+            Long customerWalletId, UUID idempotencyKey, String description, Instant createdAt) {
+        MerchantWalletTransaction transaction = guestCheckout(
+                walletId, transactionNumber, paymentMethod, amount, balanceBefore, balanceAfter,
+                actorId, staffId, idempotencyKey, description, createdAt);
+        transaction.referenceType = "CUSTOMER_GUEST_CHECKOUT";
+        transaction.referenceId = customerWalletId;
+        return transaction;
+    }
 }

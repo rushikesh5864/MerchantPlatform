@@ -128,6 +128,130 @@ class MerchantCustomerWalletIT extends AbstractPostgresIT {
     }
 
     @Test
+    void guestCheckoutForRegisteredCustomerCreatesWalletAndRecordsBothSides() throws SQLException {
+        ApprovedMerchant merchant = approvedMerchant("Registered Guest Checkout");
+        assertThat(update("DELETE FROM app.merchant_wallets WHERE merchant_id = ?", merchant.merchantId()))
+                .isEqualTo(1);
+        String customerMobile = randomMobile();
+        registerCustomer(customerMobile, "Registered Checkout Customer");
+        long customerUserId = customerUserId(customerMobile);
+        UUID idempotencyKey = UUID.randomUUID();
+        String path = "/api/v1/merchants/" + merchant.merchantId() + "/wallet/guest-checkouts";
+        Map<String, Object> checkoutRequest = Map.of(
+                "amount", new BigDecimal("45.00"),
+                "paymentMethod", "UPI",
+                "customerMobileNumber", customerMobile,
+                "description", "Registered service payment");
+
+        ResponseEntity<Map<String, Object>> first =
+                guestCheckout(path, checkoutRequest, merchant.ownerToken(), idempotencyKey);
+        ResponseEntity<Map<String, Object>> replay =
+                guestCheckout(path, checkoutRequest, merchant.ownerToken(), idempotencyKey);
+
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map<String, Object> payment = data(first);
+        assertThat(payment).containsEntry("guestTransaction", false)
+                .containsEntry("paymentMethod", "UPI")
+                .containsEntry("customerUserId", customerUserId);
+        assertThat(data(replay).get("transactionNumber")).isEqualTo(payment.get("transactionNumber"));
+        long walletId = ((Number) payment.get("customerWalletId")).longValue();
+        assertThat(queryLong("SELECT count(*) FROM app.customer_wallet_accounts "
+                + "WHERE id = ? AND customer_id = ? AND merchant_id = ?", walletId, customerUserId,
+                merchant.merchantId())).isEqualTo(1);
+        assertThat(queryLong("SELECT count(*) FROM app.customer_merchant_customers "
+                + "WHERE user_id = ? AND merchant_id = ? AND status = 'ACTIVE'",
+                customerUserId, merchant.merchantId())).isEqualTo(1);
+        assertThat(queryLong("SELECT (balance * 10000)::bigint FROM app.customer_wallet_accounts WHERE id = ?",
+                walletId)).isZero();
+        assertThat(queryLong("SELECT count(*) FROM app.customer_wallet_transactions "
+                + "WHERE reference_type = 'CUSTOMER_GUEST_CHECKOUT' AND merchant_account_id = ? "
+                + "AND transaction_number IN (?, ?)", walletId, payment.get("transactionNumber"),
+                payment.get("transactionNumber") + "-CREDIT")).isEqualTo(2);
+        assertThat(queryLong("SELECT count(*) FROM app.customer_wallet_transactions "
+                + "WHERE transaction_number = ? AND transaction_type = 'CREDIT' "
+                + "AND balance_before = 0 AND balance_after = 45",
+                payment.get("transactionNumber") + "-CREDIT")).isEqualTo(1);
+        assertThat(queryLong("SELECT count(*) FROM app.customer_wallet_transactions "
+                + "WHERE transaction_number = ? AND transaction_type = 'DEBIT' "
+                + "AND balance_before = 45 AND balance_after = 0",
+                payment.get("transactionNumber"))).isEqualTo(1);
+        assertThat(queryLong("SELECT count(*) FROM app.merchant_wallet_transactions "
+                + "WHERE transaction_number = ? AND reference_type = 'CUSTOMER_GUEST_CHECKOUT' "
+                + "AND transaction_type = 'CREDIT' AND balance_before = 0 AND balance_after = 45",
+                payment.get("transactionNumber"))).isEqualTo(1);
+        assertThat(queryLong("SELECT (wallet_balance * 10000)::bigint FROM app.merchant_wallets "
+                + "WHERE merchant_id = ?", merchant.merchantId())).isEqualTo(450000);
+        assertThat(queryLong("SELECT count(*) FROM app.merchant_wallets WHERE merchant_id = ? "
+                + "AND status = 'ACTIVE'", merchant.merchantId())).isEqualTo(1);
+        assertThat(queryLong("SELECT total_sales::bigint FROM app.merchant_wallets "
+                + "WHERE merchant_id = ?", merchant.merchantId())).isEqualTo(45);
+
+        Map<String, Object> history = data(get("/api/v1/merchants/" + merchant.merchantId()
+                + "/wallet/transactions?transactionType=CUSTOMER_GUEST_CHECKOUT", merchant.ownerToken()));
+        @SuppressWarnings("unchecked")
+        java.util.List<Map<String, Object>> rows =
+                (java.util.List<Map<String, Object>>) history.get("content");
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row).containsEntry("guestTransaction", false)
+                    .containsEntry("customerUserId", customerUserId)
+                    .containsEntry("customerName", "Registered Checkout Customer")
+                    .containsEntry("customerMobileNumber", "+91" + customerMobile)
+                    .containsEntry("paymentMethod", "UPI");
+        });
+    }
+
+    @Test
+    void registeredGuestCheckoutPreservesExistingCustomerWalletBalance() throws SQLException {
+        ApprovedMerchant merchant = approvedMerchant("Existing Registered Guest Checkout");
+        String customerMobile = randomMobile();
+        registerCustomer(customerMobile, "Existing Balance Customer");
+        long customerUserId = customerUserId(customerMobile);
+        Map<String, Object> topUp = data(topUp(merchant, customerUserId, "12.5000", "CASH"));
+        long walletId = ((Number) topUp.get("customerWalletId")).longValue();
+        UUID idempotencyKey = UUID.randomUUID();
+
+        ResponseEntity<Map<String, Object>> response = guestCheckout(
+                "/api/v1/merchants/" + merchant.merchantId() + "/wallet/guest-checkouts",
+                Map.of("amount", new BigDecimal("7.50"), "paymentMethod", "CASH",
+                        "customerMobileNumber", customerMobile),
+                merchant.ownerToken(), idempotencyKey);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map<String, Object> payment = data(response);
+        assertThat(payment.get("customerWalletId")).isEqualTo(walletId);
+        assertThat(new BigDecimal(payment.get("customerBalanceBefore").toString()))
+                .isEqualByComparingTo("12.5000");
+        assertThat(new BigDecimal(payment.get("customerBalanceAfter").toString()))
+                .isEqualByComparingTo("12.5000");
+        assertThat(queryLong("SELECT (balance * 10000)::bigint FROM app.customer_wallet_accounts WHERE id = ?",
+                walletId)).isEqualTo(125000);
+        assertThat(queryLong("SELECT (wallet_balance * 10000)::bigint FROM app.merchant_wallets "
+                + "WHERE merchant_id = ?", merchant.merchantId())).isEqualTo(200000);
+    }
+
+    @Test
+    void guestCheckoutWithUnknownMobileDoesNotFallBackToGuest() throws SQLException {
+        ApprovedMerchant merchant = approvedMerchant("Unknown Registered Checkout");
+        long transactionsBefore = queryLong("SELECT count(*) FROM app.merchant_wallet_transactions "
+                + "WHERE merchant_wallet_id = (SELECT id FROM app.merchant_wallets WHERE merchant_id = ?)",
+                merchant.merchantId());
+
+        ResponseEntity<Map<String, Object>> response = guestCheckout(
+                "/api/v1/merchants/" + merchant.merchantId() + "/wallet/guest-checkouts",
+                Map.of("amount", new BigDecimal("10.00"), "paymentMethod", "CASH",
+                        "customerMobileNumber", randomMobile()),
+                merchant.ownerToken(), UUID.randomUUID());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(queryLong("SELECT count(*) FROM app.merchant_wallet_transactions "
+                + "WHERE merchant_wallet_id = (SELECT id FROM app.merchant_wallets WHERE merchant_id = ?)",
+                merchant.merchantId())).isEqualTo(transactionsBefore);
+        assertThat(queryLong("SELECT count(*) FROM app.customer_wallet_accounts WHERE merchant_id = ?",
+                merchant.merchantId())).isZero();
+    }
+
+    @Test
     void guestCheckoutRecordsStaffAttributionWithoutCustomerMobile() throws SQLException {
         ApprovedMerchant merchant = approvedMerchant("Guest Staff Checkout Salon");
         String staffMobile = randomMobile();

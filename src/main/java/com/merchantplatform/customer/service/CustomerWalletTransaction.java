@@ -133,4 +133,37 @@ public class CustomerWalletTransaction {
         transaction.createdAt = Instant.now();
         return transaction;
     }
+
+    public static CustomerWalletTransaction registeredGuestCredit(
+            Long walletId, String transactionNumber, BigDecimal amount, BigDecimal balanceBefore,
+            BigDecimal balanceAfter, Long actorId, Long merchantId, Long staffId, Instant createdAt) {
+        CustomerWalletTransaction transaction = new CustomerWalletTransaction();
+        transaction.merchantAccountId = walletId;
+        transaction.transactionNumber = transactionNumber;
+        transaction.transactionType = "CREDIT";
+        transaction.status = "SUCCESS";
+        transaction.amount = amount;
+        transaction.balanceBefore = balanceBefore;
+        transaction.balanceAfter = balanceAfter;
+        transaction.performedByUserId = actorId;
+        transaction.staffId = staffId;
+        transaction.referenceType = "CUSTOMER_GUEST_CHECKOUT";
+        transaction.referenceId = merchantId;
+        transaction.description = "External payment credited to customer wallet";
+        transaction.createdAt = createdAt;
+        return transaction;
+    }
+
+    public static CustomerWalletTransaction registeredGuestDebit(
+            Long walletId, String transactionNumber, BigDecimal amount, BigDecimal balanceBefore,
+            BigDecimal balanceAfter, Long actorId, Long merchantId, Long staffId,
+            UUID idempotencyKey, Instant createdAt) {
+        CustomerWalletTransaction transaction = registeredGuestCredit(
+                walletId, transactionNumber, amount, balanceBefore, balanceAfter, actorId,
+                merchantId, staffId, createdAt);
+        transaction.transactionType = "DEBIT";
+        transaction.idempotencyKey = idempotencyKey;
+        transaction.description = "Registered customer guest checkout";
+        return transaction;
+    }
 }

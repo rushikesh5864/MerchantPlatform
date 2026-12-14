@@ -35,13 +35,15 @@ public class MerchantGuestCheckoutController {
         this.guestCheckoutService = guestCheckoutService;
     }
 
-    @Operation(summary = "Record a completed cash or UPI guest payment without creating a customer account")
+    @Operation(summary = "Record a completed cash or UPI guest or registered-customer payment")
     @PostMapping
     public ResponseEntity<ApiResponse<GuestCheckoutResponse>> checkout(
             @PathVariable @Positive Long merchantId,
             @RequestHeader("Idempotency-Key") UUID idempotencyKey,
             @Valid @RequestBody GuestCheckoutRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("Guest payment collected",
-                guestCheckoutService.checkout(merchantId, idempotencyKey, request)));
+        GuestCheckoutResponse response = guestCheckoutService.checkout(merchantId, idempotencyKey, request);
+        return ResponseEntity.ok(ApiResponse.success(
+                response.guestTransaction() ? "Guest payment collected" : "Registered customer payment recorded",
+                response));
     }
 }

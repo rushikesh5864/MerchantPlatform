@@ -78,6 +78,8 @@ An authenticated customer with the `WALLET_PAY` permission can pay an active mer
 
 `GET /api/v1/customers/me/wallets/merchants/{merchantId}` returns only the authenticated customer's active individual wallet and any explicitly shared, active family wallets for that merchant. Each wallet identifies its type, account, owner, merchant, and—when it is a family wallet—family ID and name. Balances are read from the existing owner wallet accounts; this endpoint does not create wallet accounts or modify balances. An unknown merchant returns `404`.
 
+Merchants can also use the existing `POST /api/v1/merchants/{merchantId}/wallet/guest-checkouts` endpoint for a registered customer by including `customerMobileNumber` in the request. The number is normalized and must match an active customer; an unknown or inactive customer returns `404`. The endpoint creates the merchant/customer relationship and wallet if needed, records a customer-wallet credit followed by an equal debit (the customer's ending balance is unchanged), credits the merchant wallet, and stores matching customer and merchant transaction history. Omit `customerMobileNumber` to retain the original guest checkout behavior. The request remains idempotent; use the same `Idempotency-Key` for retries.
+
 ```http
 POST /api/v1/me/wallet/merchants/{merchantId}/transfers
 Authorization: Bearer <customer-access-token>

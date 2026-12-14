@@ -28,18 +28,18 @@ public class CustomerMerchantService {
     }
 
     @Transactional(readOnly = true)
-    public List<CustomerMerchantResponse> getMerchants(Long customerId) {
-        if (!SecurityUtils.currentUserId().equals(customerId)) {
+    public List<CustomerMerchantResponse> getMerchants(Long userId) {
+        if (!SecurityUtils.currentUserId().equals(userId)) {
             throw new UnauthorizedAccessException("You can only view your own merchant wallets");
         }
-        if (!customerRepository.existsByUserId(customerId)) {
+        if (!customerRepository.existsByUserId(userId)) {
             throw new ResourceNotFoundException("Customer not found");
         }
 
         Map<Long, CustomerMerchantResponse> merchantsById = new LinkedHashMap<>();
-        customerRepository.findMerchantAccountsByCustomerId(customerId)
+        customerRepository.findMerchantAccountsByCustomerId(userId)
                 .forEach(merchant -> merchantsById.putIfAbsent(merchant.getMerchantId(), merchant));
-        customerFamilyRepository.findGrantedFamilyMerchantAccountsByCustomerId(customerId)
+        customerFamilyRepository.findGrantedFamilyMerchantAccountsByCustomerId(userId)
                 .forEach(merchant -> merchantsById.putIfAbsent(merchant.getMerchantId(), merchant));
         return merchantsById.values().stream()
                 .sorted(Comparator.comparing(CustomerMerchantResponse::getBusinessName)
