@@ -106,7 +106,8 @@ public class CustomerFamilyService {
             IdentityUser owner = userRepository.findById(family.getOwnerUserId())
                     .orElseThrow(() -> new ResourceNotFoundException("Family owner not found"));
             families.add(new CustomerFamilyMembershipResponse(
-                    family.getId(), family.getName(), owner.getId(), owner.fullName(), family.getStatus()));
+                    family.getId(), family.getName(), owner.getId(), owner.fullName(), family.getStatus(),
+                    memberRepository.findGrantedMerchantNamesByFamilyMemberId(member.getId())));
         }
         return new CustomerJoinedFamiliesResponse(families);
     }

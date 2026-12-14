@@ -284,20 +284,21 @@ Example:
 
 Authentication: customer’s bearer token. This endpoint lets the accepted invitee view family details. It returns active family memberships only.
 
-Example `data`:
+Example `data` (merchant names include only active wallets explicitly shared with this member):
 
 ```json
-[
-  {
-    "customerFamilyId": 501,
-    "familyName": "Alex Smith's Family",
-    "ownerUserId": 123,
-    "ownerName": "Alex Smith",
-    "ownerMobileNumber": "+919000000001",
-    "relation": "Sibling",
-    "status": "ACTIVE"
-  }
-]
+{
+  "families": [
+    {
+      "familyId": 501,
+      "familyName": "Alex Smith's Family",
+      "ownerUserId": 123,
+      "ownerName": "Alex Smith",
+      "status": "ACTIVE",
+      "merchantNames": ["Royal Salon", "Car Wash"]
+    }
+  ]
+}
 ```
 
 ### FAM-09 — List owner's shareable wallets

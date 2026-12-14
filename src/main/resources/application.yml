@@ -2,16 +2,17 @@
 # Every value has a LOCAL DEVELOPMENT default here, so the app runs as-is (for example from IntelliJ).
 # Each one can be overridden by the environment variable named in ${...} (see .env.example).
 # BEFORE ANY SHARED OR PRODUCTION DEPLOYMENT override at least: DB_PASSWORD, JWT_SECRET, OTP_PEPPER,
-# OTP_DELIVERY (DISABLED until an SMS provider exists), OTP_FIXED_CODE (empty) and ADMIN_BOOTSTRAP_*.
+# OTP_DELIVERY, OTP_FIXED_CODE (empty), app.sms.provider=MSG91 with valid MSG91 credentials/template,
+# CUSTOMER_LOGIN_URL and ADMIN_BOOTSTRAP_*.
 
 spring:
   application:
     name: merchant-platform
 
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/merchant_platform}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/merchant-wallet}
     username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:1111}
+    password: ${DB_PASSWORD:root}
     hikari:
       pool-name: merchant-platform-pool
       maximum-pool-size: ${DB_POOL_SIZE:10}
@@ -69,6 +70,7 @@ springdoc:
     path: /swagger-ui.html
 
 app:
+  base-url: ${APP_BASE_URL:http://localhost:${SERVER_PORT:8080}}
   security:
     # BCrypt cost factor (2^12 rounds).
     password-strength: 12
@@ -92,12 +94,21 @@ app:
     # Base64 of at least 32 random bytes; OTPs are stored as HMAC-SHA256 with this key.
     # The default is a local-development key only.
     pepper: ${OTP_PEPPER:KrXdkMyoQAKutPaPvLOAIcY+9C+M/qBsyKtIynCAmu3YYOgJF0rT8fNOz8zIBqwG}
-    # DISABLED (no delivery channel; OTP requests return 503) or DEV_RESPONSE (code returned in the API
-    # response; development and tests only). An SMS channel is added once a provider is chosen.
+    # DISABLED (no OTP delivery channel; OTP requests return 503) or DEV_RESPONSE (code returned in the API
+    # response; development and tests only). Family invitation SMS is configured separately under app.sms.
     delivery: ${OTP_DELIVERY:DEV_RESPONSE}
     # Development only: a fixed OTP (4-8 digits) used for every request instead of a random code.
     # Empty = random codes. Refused at startup unless delivery is DEV_RESPONSE.
     fixed-code: ${OTP_FIXED_CODE:1234}
+  sms:
+    # MOCK is safe by default and logs that delivery was simulated; use MSG91 only when credentials/template exist.
+    provider: ${SMS_PROVIDER:MOCK}
+    msg91:
+      auth-key: ${MSG91_AUTH_KEY:}
+      template-id: ${MSG91_FAMILY_INVITATION_TEMPLATE_ID:}
+      application-name: ${APPLICATION_NAME:Merchant Platform}
+      customer-login-url: ${CUSTOMER_LOGIN_URL:}
+      api-url: ${MSG91_FLOW_API_URL:https://control.msg91.com/api/v5/flow/}
   merchant:
     # true = a new merchant is ACTIVE immediately (wallet opened), no admin approval.
     # false = it starts PENDING until a platform admin approves it.
