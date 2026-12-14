@@ -97,6 +97,7 @@ class CustomerFamilyIT extends AbstractPostgresIT {
             assertThat(family.get("ownerUserId")).isEqualTo(ownerUserId);
             assertThat(family.get("ownerName")).isEqualTo("Invitation Owner");
             assertThat(family.get("status")).isEqualTo("ACTIVE");
+            assertThat(family.get("merchantNames")).isEqualTo(List.of());
             assertThat(family).doesNotContainKeys("relation", "ownerMobileNumber", "members");
         });
 
@@ -398,6 +399,11 @@ class CustomerFamilyIT extends AbstractPostgresIT {
             assertThat(view.get("walletView")).isEqualTo("MEMBER_FAMILY");
             assertThat(((Number) view.get("walletAccountId")).longValue()).isEqualTo(firstWalletId);
         });
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> joinedFamilies = (List<Map<String, Object>>) data(
+                get("/api/v1/customers/families/me/joined", memberToken)).get("families");
+        assertThat(joinedFamilies).singleElement().satisfies(family ->
+                assertThat(family.get("merchantNames")).isEqualTo(List.of("Shared Wallet One")));
         assertThat(walletViews(memberToken)).noneMatch(view ->
                 "MEMBER_FAMILY".equals(view.get("walletView"))
                         && ((Number) view.get("walletAccountId")).longValue() == secondWalletId);
@@ -409,9 +415,20 @@ class CustomerFamilyIT extends AbstractPostgresIT {
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(walletViews(memberToken)).filteredOn(view ->
                 "MEMBER_FAMILY".equals(view.get("walletView"))).hasSize(2);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> joinedFamiliesWithTwoGrants = (List<Map<String, Object>>) data(
+                get("/api/v1/customers/families/me/joined", memberToken)).get("families");
+        assertThat(joinedFamiliesWithTwoGrants).singleElement().satisfies(family ->
+                assertThat(family.get("merchantNames"))
+                        .isEqualTo(List.of("Shared Wallet One", "Shared Wallet Two")));
         assertThat(send("PUT", permissionsUrl, Map.of("walletAccountIds", List.of()), ownerToken)
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
         assertFamilyWalletCount(walletViews(memberToken), 0);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> joinedFamiliesAfterRevoke = (List<Map<String, Object>>) data(
+                get("/api/v1/customers/families/me/joined", memberToken)).get("families");
+        assertThat(joinedFamiliesAfterRevoke).singleElement().satisfies(family ->
+                assertThat(family.get("merchantNames")).isEqualTo(List.of()));
 
         assertThat(walletViews(memberToken)).anySatisfy(view -> {
             assertThat(view.get("walletView")).isEqualTo("INDIVIDUAL");

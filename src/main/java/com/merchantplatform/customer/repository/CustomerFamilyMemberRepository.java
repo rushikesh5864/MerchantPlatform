@@ -32,6 +32,26 @@ public interface CustomerFamilyMemberRepository extends JpaRepository<CustomerFa
     List<CustomerFamilyMember> findByUserIdAndStatusOrderByIdAsc(Long userId, String status);
 
     @Query(value = """
+            select distinct merchant.business_name
+              from app.customer_family_members member
+              join app.customer_families family
+                on family.id = member.customer_family_id
+               and family.status = 'ACTIVE'
+              join app.customer_family_member_wallet_permissions permission
+                on permission.family_member_id = member.id
+              join app.customer_wallet_accounts wallet
+                on wallet.id = permission.wallet_account_id
+               and wallet.customer_id = family.owner_user_id
+               and wallet.status = 'ACTIVE'
+              join app.merchants merchant on merchant.id = wallet.merchant_id
+             where member.id = :familyMemberId
+               and member.status = 'ACTIVE'
+             order by merchant.business_name
+            """, nativeQuery = true)
+    List<String> findGrantedMerchantNamesByFamilyMemberId(
+            @Param("familyMemberId") Long familyMemberId);
+
+    @Query(value = """
             select member.id
               from app.customer_family_members member
               join app.customer_families family
