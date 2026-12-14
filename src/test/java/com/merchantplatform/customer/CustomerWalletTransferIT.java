@@ -78,6 +78,33 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
                 Map.of("walletAccountIds", List.of(ownerCarWashWalletId)), owner.token())
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
 
+        Customer secondOwner = customer("Second Family Owner");
+        topUp(carWash, secondOwner.userId(), "30.0000");
+        long secondFamilyId = queryLong("SELECT id FROM app.customer_families WHERE owner_user_id = ?",
+                secondOwner.userId());
+        ResponseEntity<Map<String, Object>> secondInvitation = send(
+                "POST", "/api/v1/customers/families/me/members",
+                Map.of("members", List.of(Map.of(
+                        "name", "Family Wallet Member",
+                        "mobNo", member.mobile(),
+                        "relation", "Sibling"))),
+                secondOwner.token());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> secondInvitationResults =
+                (List<Map<String, Object>>) data(secondInvitation);
+        long secondInvitationId =
+                ((Number) secondInvitationResults.get(0).get("invitationId")).longValue();
+        assertThat(send("POST", "/api/v1/customers/families/me/invitations/"
+                + secondInvitationId + "/accept", null, member.token()).getStatusCode()).isEqualTo(HttpStatus.OK);
+        long secondFamilyMemberId = queryLong("SELECT id FROM app.customer_family_members "
+                + "WHERE customer_family_id = ? AND user_id = ?", secondFamilyId, member.userId());
+        long secondOwnerCarWashWalletId = queryLong("SELECT id FROM app.customer_wallet_accounts "
+                + "WHERE customer_id = ? AND merchant_id = ?", secondOwner.userId(), carWash.id());
+        assertThat(send("PUT", "/api/v1/customers/families/" + secondFamilyId
+                        + "/members/" + secondFamilyMemberId + "/wallet-permissions",
+                Map.of("walletAccountIds", List.of(secondOwnerCarWashWalletId)), secondOwner.token())
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+
         ResponseEntity<Map<String, Object>> visibility = get(
                 "/api/v1/customers/wallet-visibility", member.token());
         assertThat(visibility.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -103,12 +130,56 @@ class CustomerWalletTransferIT extends AbstractPostgresIT {
             assertThat(wallet.get("walletOwnerName")).isEqualTo("Family Wallet Member");
             assertThat(wallet.get("walletType")).isEqualTo("OWN");
         });
-        assertThat(familyWallets).singleElement().satisfies(wallet -> {
+        assertThat(familyWallets).hasSize(2).allSatisfy(wallet -> {
+            assertThat(wallet.get("walletType")).isEqualTo("FAMILY");
+            assertThat(wallet.get("merchantName")).isEqualTo("Family Car Wash");
+        });
+        assertThat(familyWallets).anySatisfy(wallet -> {
             assertThat(wallet.get("walletOwnerId")).isEqualTo(owner.userId());
             assertThat(wallet.get("walletOwnerName")).isEqualTo("Family Wallet Owner");
             assertThat(wallet.get("familyName")).isEqualTo("Family Wallet Owner's Family");
-            assertThat(wallet.get("merchantName")).isEqualTo("Family Car Wash");
+        });
+        assertThat(familyWallets).anySatisfy(wallet -> {
+            assertThat(wallet.get("walletOwnerId")).isEqualTo(secondOwner.userId());
+            assertThat(wallet.get("walletOwnerName")).isEqualTo("Second Family Owner");
+            assertThat(wallet.get("familyName")).isEqualTo("Second Family Owner's Family");
+        });
+        ResponseEntity<Map<String, Object>> merchantWalletResponse = get(
+                "/api/v1/customers/me/wallets/merchants/" + carWash.id(), member.token());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> merchantWallets =
+                (List<Map<String, Object>>) data(merchantWalletResponse);
+        assertThat(merchantWallets).hasSize(3);
+        assertThat(merchantWallets).allSatisfy(wallet ->
+                assertThat(wallet.get("merchantId")).isEqualTo(carWash.id()));
+        assertThat(merchantWallets).anySatisfy(wallet -> {
+            assertThat(wallet.get("walletType")).isEqualTo("INDIVIDUAL");
+            assertThat(wallet.get("walletOwnerUserId")).isEqualTo(member.userId());
+            assertThat(wallet.get("customerFamilyId")).isNull();
+        });
+        assertThat(merchantWallets).anySatisfy(wallet -> {
             assertThat(wallet.get("walletType")).isEqualTo("FAMILY");
+            assertThat(wallet.get("walletAccountId")).isEqualTo(ownerCarWashWalletId);
+            assertThat(wallet.get("walletOwnerUserId")).isEqualTo(owner.userId());
+            assertThat(wallet.get("customerFamilyId")).isEqualTo(familyId);
+            assertThat(wallet.get("familyName")).isEqualTo("Family Wallet Owner's Family");
+        });
+        assertThat(merchantWallets).anySatisfy(wallet -> {
+            assertThat(wallet.get("walletType")).isEqualTo("FAMILY");
+            assertThat(wallet.get("walletAccountId")).isEqualTo(secondOwnerCarWashWalletId);
+            assertThat(wallet.get("walletOwnerUserId")).isEqualTo(secondOwner.userId());
+            assertThat(wallet.get("customerFamilyId")).isEqualTo(secondFamilyId);
+            assertThat(wallet.get("familyName")).isEqualTo("Second Family Owner's Family");
+        });
+        ResponseEntity<Map<String, Object>> salonWalletResponse = get(
+                "/api/v1/customers/me/wallets/merchants/" + salon.id(), member.token());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> salonWallets =
+                (List<Map<String, Object>>) data(salonWalletResponse);
+        assertThat(salonWallets).singleElement().satisfies(wallet -> {
+            assertThat(wallet.get("merchantId")).isEqualTo(salon.id());
+            assertThat(wallet.get("walletType")).isEqualTo("INDIVIDUAL");
+            assertThat(wallet.get("walletOwnerUserId")).isEqualTo(member.userId());
         });
         Map<String, Object> ownerAccessibleWallets =
                 data(get("/api/v1/customers/me/wallets", owner.token()));

@@ -91,6 +91,8 @@ public interface CustomerWalletAccountRepository extends JpaRepository<CustomerW
                       JOIN app.merchants merchant ON merchant.id = wallet.merchant_id
                      WHERE wallet.customer_id = :customerUserId
                        AND wallet.status = 'ACTIVE'
+                       AND (CAST(:merchantId AS bigint) IS NULL
+                            OR wallet.merchant_id = CAST(:merchantId AS bigint))
                     UNION ALL
                     SELECT 'OWN_FAMILY'::varchar,
                            family.id,
@@ -111,6 +113,8 @@ public interface CustomerWalletAccountRepository extends JpaRepository<CustomerW
                      WHERE family.owner_user_id = :customerUserId
                        AND family.status = 'ACTIVE'
                        AND wallet.status = 'ACTIVE'
+                       AND (CAST(:merchantId AS bigint) IS NULL
+                            OR wallet.merchant_id = CAST(:merchantId AS bigint))
                     UNION ALL
                     SELECT 'MEMBER_FAMILY'::varchar,
                            family.id,
@@ -137,10 +141,13 @@ public interface CustomerWalletAccountRepository extends JpaRepository<CustomerW
                        AND family_member.status = 'ACTIVE'
                        AND family.status = 'ACTIVE'
                        AND wallet.status = 'ACTIVE'
+                       AND (CAST(:merchantId AS bigint) IS NULL
+                            OR wallet.merchant_id = CAST(:merchantId AS bigint))
                    ) wallet_views
               JOIN app.identity_users wallet_owner ON wallet_owner.id = wallet_views.wallet_owner_user_id
              ORDER BY wallet_view, customer_family_id NULLS FIRST, business_name, wallet_account_id
             """, nativeQuery = true)
     List<CustomerWalletVisibilityRow> findWalletVisibilityByCustomerUserId(
-            @Param("customerUserId") Long customerUserId);
+            @Param("customerUserId") Long customerUserId,
+            @Param("merchantId") Long merchantId);
 }

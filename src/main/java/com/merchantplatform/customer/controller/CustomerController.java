@@ -17,6 +17,7 @@ import com.merchantplatform.common.response.ApiResponse;
 import com.merchantplatform.customer.service.CustomerFamilyService;
 import com.merchantplatform.customer.service.CustomerService;
 import com.merchantplatform.wallet.dto.CustomerWalletVisibilityResponse;
+import com.merchantplatform.wallet.dto.CustomerMerchantWalletResponse;
 import com.merchantplatform.wallet.dto.MyWalletsResponse;
 import com.merchantplatform.wallet.service.CustomerWalletVisibilityService;
 import java.util.List;
@@ -175,6 +176,14 @@ public class CustomerController {
     @GetMapping("/me/wallets")
     public ResponseEntity<ApiResponse<MyWalletsResponse>> getMyWallets() {
         return ResponseEntity.ok(ApiResponse.success(walletVisibilityService.getMyWallets()));
+    }
+
+    @Operation(summary = "Get the authenticated customer's and authorized family wallets for a merchant")
+    @GetMapping("/me/wallets/merchants/{merchantId}")
+    public ResponseEntity<ApiResponse<List<CustomerMerchantWalletResponse>>> getMyMerchantWallets(
+            @PathVariable Long merchantId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                walletVisibilityService.getWalletsForCurrentCustomerAndMerchant(merchantId)));
     }
 
     @Operation(summary = "Search all customers by name or phone number")
