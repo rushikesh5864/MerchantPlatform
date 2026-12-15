@@ -8,7 +8,7 @@ public record ResetPasswordRequest(
         String mobileNumber,
         @NotBlank @Pattern(regexp = ValidationPatterns.OTP, message = "must be the numeric OTP")
         String otp,
-        @NotBlank @Pattern(regexp = ValidationPatterns.PASSWORD, message = ValidationPatterns.PASSWORD_MESSAGE)
+        @NotBlank @Pattern(regexp = ValidationPatterns.PIN, message = ValidationPatterns.PIN_MESSAGE)
         String newPassword) {
 
     @Override

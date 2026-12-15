@@ -2,6 +2,8 @@ package com.merchantplatform.merchant.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
+
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalTime;
@@ -42,6 +44,7 @@ public class MerchantBusinessHours {
     @Column(name = "is_closed", nullable = false)
     private boolean closed;
 
+    @CreationTimestamp
     @Column(name = "created_at")
     private Instant createdAt;
 

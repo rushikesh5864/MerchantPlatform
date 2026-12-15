@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import aj.org.objectweb.asm.commons.Remapper;
 import com.merchantplatform.merchant.dto.MerchantCategoryDetailsDto;
+import com.merchantplatform.merchant.dto.MerchantDto;
 import com.merchantplatform.merchant.dto.MerchantSearchProjection;
 import jakarta.persistence.LockModeType;
 
@@ -71,4 +72,6 @@ public interface MerchantRepository extends JpaRepository<Merchant, Long> {
             , nativeQuery = true)
     Page<MerchantCategoryDetailsDto> getMerchantDetailsByCategoryCode(@Param("categoryCode") String categoryCode,
             Pageable pageable);
+
+    Optional<Merchant> findByMerchantCode(String merchantCode);
 }

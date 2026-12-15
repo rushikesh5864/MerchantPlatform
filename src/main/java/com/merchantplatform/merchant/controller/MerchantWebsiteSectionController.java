@@ -190,4 +190,5 @@ public class MerchantWebsiteSectionController {
                         "Selected images removed successfully",
                         service.removeImages(merchantId, id, request)));
     }
+
 }

@@ -7,6 +7,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import javax.imageio.ImageIO;
@@ -17,7 +18,10 @@ import com.google.zxing.WriterException;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
-
+import com.merchantplatform.merchant.dto.*;
+import com.merchantplatform.merchant.repository.MerchantAddressRepository;
+import com.merchantplatform.merchant.repository.MerchantWebsiteSectionRepository;
+import com.merchantplatform.qr.dto.MerchantWebsiteResponse;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.core.io.FileSystemResource;
@@ -47,13 +51,18 @@ public class QrCodeService {
     private final MerchantRepository merchantRepository;
     private final MerchantQrCodeRepository merchantQrCodeRepository;
     private final Path storageRoot;
+    private MerchantAddressRepository merchantAddressRepository;
+    private final MerchantWebsiteSectionRepository websiteSectionrepository;
 
     public QrCodeService(CustomerRepository customerRepository, MerchantRepository merchantRepository,
-                         MerchantQrCodeRepository merchantQrCodeRepository, QrCodeProperties properties) {
+                         MerchantQrCodeRepository merchantQrCodeRepository, QrCodeProperties properties,
+                         MerchantAddressRepository merchantAddressRepository, MerchantWebsiteSectionRepository websiteSectionrepository) {
         this.customerRepository = customerRepository;
         this.merchantRepository = merchantRepository;
         this.merchantQrCodeRepository = merchantQrCodeRepository;
         this.storageRoot = properties.storageDirectory().toAbsolutePath().normalize();
+        this.merchantAddressRepository = merchantAddressRepository;
+        this.websiteSectionrepository = websiteSectionrepository;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -227,6 +236,49 @@ public class QrCodeService {
                 }
             }
         });
+    }
+
+    public MerchantWebsiteResponse getMerchantWebsiteFromQrCode(String merchantCode) {
+        Merchant merchantEntity = merchantRepository.findByMerchantCode(merchantCode)
+                .orElseThrow(() -> new RuntimeException(
+                        "Merchant not found for merchant code: " + merchantCode
+                ));
+        MerchantDto merchant = new MerchantDto(
+                merchantEntity.getId(),
+                merchantEntity.getCategoryId(),
+                merchantEntity.getOwnerUserId(),
+                merchantEntity.getMobileNumber(),
+                merchantEntity.getBusinessName(),
+                merchantEntity.getBusinessDescription(),
+                merchantEntity.getEmail(),
+                merchantEntity.getStatus(),
+                merchantEntity.getMerchantCode(),
+                merchantEntity.getQrCodePath()
+        );
+
+        AddressResponse addressResponse = merchantAddressRepository.findByMerchantIdAndPrimaryTrue(merchant.getMerchantId())
+                .map(address -> new AddressResponse(
+                        address.id(),
+                        address.addressLine1(),
+                        address.addressLine2(),
+                        address.city(),
+                        address.state(),
+                        address.pincode(),
+                        address.latitude(),
+                        address.longitude(),
+                        address.primary()
+                ))
+                .orElseThrow(() -> new RuntimeException("Address not found for merchantId: " + merchant.getMerchantId()));
+
+        List<MerchantWebsiteSectionResponse> merchantWebsiteSectionList=
+                websiteSectionrepository.findByMerchantId(merchant.getMerchantId());
+
+        MerchantWebsiteResponse merchantWebsiteResponse = new MerchantWebsiteResponse();
+        merchantWebsiteResponse.setMerchantDto((merchant));
+        merchantWebsiteResponse.setAddressResponse(addressResponse);
+        merchantWebsiteResponse.setMerchantWebsiteSectionList(merchantWebsiteSectionList);
+
+        return merchantWebsiteResponse;
     }
 
     public record DownloadPhoto(Resource resource) {
