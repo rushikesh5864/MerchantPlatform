@@ -12,8 +12,8 @@ import jakarta.validation.constraints.Pattern;
  * @param status INACTIVE: remove access, or cancel a pending invitation
  */
 public record StaffUpdateRequest(
-        @Pattern(regexp = "^(MERCHANT_MANAGER|MERCHANT_CASHIER)$", message = "must be MERCHANT_MANAGER or MERCHANT_CASHIER")
-        String role,
-        @Pattern(regexp = "^INACTIVE$", message = "must be INACTIVE")
+       // @Pattern(regexp = "^(MERCHANT_MANAGER|MERCHANT_CASHIER)$", message = "must be MERCHANT_MANAGER or MERCHANT_CASHIER")
+        //String role,
+        //@Pattern(regexp = "^INACTIVE$", message = "must be INACTIVE")
         String status) {
 }
