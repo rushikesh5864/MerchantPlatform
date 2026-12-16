@@ -1,6 +1,7 @@
 package com.merchantplatform.merchant.entity;
 
 import lombok.*;
+import org.springframework.beans.factory.annotation.Value;
 
 @Getter
 @Setter
