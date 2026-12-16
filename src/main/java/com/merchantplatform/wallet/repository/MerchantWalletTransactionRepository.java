@@ -63,6 +63,7 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
             LEFT JOIN app.identity_users staff_user ON staff_user.id = staff.user_id
             WHERE mw.merchant_id = :merchantId
               AND (CAST(:customerUserId AS bigint) IS NULL OR cwa.customer_id = :customerUserId)
+              AND (CAST(:staffId AS bigint) IS NULL OR mwt.staff_id = :staffId)
               AND (CAST(:transactionType AS varchar) IS NULL
                    OR mwt.transaction_type = :transactionType
                    OR mwt.reference_type = :transactionType)
@@ -87,6 +88,7 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
                             THEN mwt.reference_id END)
             WHERE mw.merchant_id = :merchantId
               AND (CAST(:customerUserId AS bigint) IS NULL OR cwa.customer_id = :customerUserId)
+              AND (CAST(:staffId AS bigint) IS NULL OR mwt.staff_id = :staffId)
               AND (CAST(:transactionType AS varchar) IS NULL
                    OR mwt.transaction_type = :transactionType
                    OR mwt.reference_type = :transactionType)
@@ -97,6 +99,7 @@ public interface MerchantWalletTransactionRepository extends JpaRepository<Merch
             nativeQuery = true)
     Page<MerchantHistoryRow> findHistory(@Param("merchantId") Long merchantId,
                                          @Param("customerUserId") Long customerUserId,
+                                         @Param("staffId") Long staffId,
                                          @Param("transactionType") String transactionType,
                                          @Param("status") String status,
                                          @Param("fromDate") Instant fromDate,
