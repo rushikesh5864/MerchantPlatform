@@ -20,6 +20,10 @@ import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -37,6 +41,9 @@ public class MerchantWebsiteSectionService {
 
     @Value("${app.upload.website-public-url}")
     private String websitePublicUrl;
+
+    @Value("${app.upload.website-directory}")
+    private String websiteDirectory;
 
     /**
      * Create website section with multiple images.
@@ -70,7 +77,7 @@ public class MerchantWebsiteSectionService {
                 .alignment(request.getAlignment())
                 .displayOrder(request.getDisplayOrder() == null
                         ? 1 : request.getDisplayOrder())
-                .status("DRAFT")
+                .status("ACTIVE")
                 .images(new ArrayList<>())
                 .createdAt(now)
                 .updatedAt(now)
@@ -536,23 +543,50 @@ public class MerchantWebsiteSectionService {
      * Database image paths remain unchanged.
      * Only response DTO receives absolute image URLs.
      */
+//    private MerchantWebsiteSectionResponse toResponse(
+//            MerchantWebsiteSection section) {
+//
+//        // CHANGED: Convert each image into a response image
+//        // containing its absolute URL.
+//        List<WebsiteImage> imageResponses =
+//                section.getImages() == null
+//                        ? Collections.emptyList()
+//                        : section.getImages().stream()
+//                        .map(image -> WebsiteImage.builder()
+//                                .imageName(image.getImageName())
+//                                .imageUrl(buildImageUrl(
+//                                        image.getImageUrl()))
+//                                .contentType(image.getContentType())
+//                                .displayOrder(image.getDisplayOrder())
+//                                .build())
+//                        .toList();
+//
+//        return MerchantWebsiteSectionResponse.builder()
+//                .id(section.getId())
+//                .merchantId(section.getMerchantId())
+//                .sectionHeader(section.getSectionHeader())
+//                .sectionType(section.getSectionType())
+//                .sectionDescription(section.getSectionDescription())
+//                .alignment(section.getAlignment())
+//                .displayOrder(section.getDisplayOrder())
+//                .status(section.getStatus())
+//                .images(imageResponses)
+//                .createdBy(section.getCreatedBy())
+//                .createdAt(section.getCreatedAt())
+//                .updatedBy(section.getUpdatedBy())
+//                .updatedAt(section.getUpdatedAt())
+//                .build();
+//    }
+
     private MerchantWebsiteSectionResponse toResponse(
             MerchantWebsiteSection section) {
 
-        // CHANGED: Convert each image into a response image
-        // containing its absolute URL.
-        List<WebsiteImage> imageResponses =
+        List<WebsiteImageResponse> imageResponses =
                 section.getImages() == null
                         ? Collections.emptyList()
                         : section.getImages().stream()
-                        .map(image -> WebsiteImage.builder()
-                                .imageName(image.getImageName())
-                                .imageUrl(buildImageUrl(
-                                        image.getImageUrl()))
-                                .contentType(image.getContentType())
-                                .displayOrder(image.getDisplayOrder())
-                                .build())
-                        .toList();
+                        .map(this::toImageResponse)
+                        .collect(Collectors.toList());
 
         return MerchantWebsiteSectionResponse.builder()
                 .id(section.getId())
@@ -563,7 +597,10 @@ public class MerchantWebsiteSectionService {
                 .alignment(section.getAlignment())
                 .displayOrder(section.getDisplayOrder())
                 .status(section.getStatus())
+
+                // CHANGED: Return image response DTOs with Base64 data.
                 .images(imageResponses)
+
                 .createdBy(section.getCreatedBy())
                 .createdAt(section.getCreatedAt())
                 .updatedBy(section.getUpdatedBy())
@@ -578,33 +615,120 @@ public class MerchantWebsiteSectionService {
     private String buildImageUrl(String imagePath) {
 
         if (imagePath == null || imagePath.isBlank()) {
-            return imagePath;
+            return null;
         }
 
-        // Do not modify an already absolute URL.
-        if (imagePath.startsWith("http://")
-                || imagePath.startsWith("https://")) {
-            return imagePath;
+        try {
+            String normalizedPath = imagePath.replace("\\", "/");
+
+            String marker = "/uploads/merchant-websites/";
+            int markerIndex = normalizedPath.lastIndexOf(marker);
+
+            if (markerIndex >= 0) {
+                normalizedPath = normalizedPath.substring(
+                        markerIndex + marker.length());
+            } else {
+                Path root = Path.of(websiteDirectory)
+                        .toAbsolutePath()
+                        .normalize();
+
+                Path image = Path.of(normalizedPath);
+
+                if (image.isAbsolute()) {
+                    normalizedPath = root.relativize(
+                                    image.toAbsolutePath().normalize())
+                            .toString()
+                            .replace("\\", "/");
+                }
+            }
+
+            return baseUrl.replaceAll("/+$", "")
+                    + websitePublicUrl.replaceAll("/+$", "")
+                    + "/"
+                    + normalizedPath.replaceAll("^/+", "");
+
+        } catch (Exception ex) {
+            log.error("Unable to build website image URL: {}",
+                    imagePath, ex);
+            return null;
+        }
+    }
+
+    private WebsiteImageResponse toImageResponse(WebsiteImage image) {
+
+        String imagePath = image.getImageUrl();
+        String imageBase64 = null;
+
+        try {
+            Path imageFile = resolveImagePath(imagePath);
+
+            byte[] imageBytes = Files.readAllBytes(imageFile);
+
+            imageBase64 = Base64.getEncoder()
+                    .encodeToString(imageBytes);
+
+        } catch (Exception ex) {
+            log.error("Unable to process website image. Path: {}",
+                    imagePath, ex);
         }
 
-        String normalizedBaseUrl =
-                baseUrl.replaceAll("/+$", "");
+        return WebsiteImageResponse.builder()
+                .imageName(image.getImageName())
+                .imageUrl(buildImageUrl(imagePath))
+                .imageBase64(imageBase64)
+                .contentType(image.getContentType())
+                .displayOrder(image.getDisplayOrder())
+                .build();
+    }
 
-        String normalizedPublicUrl =
-                websitePublicUrl.replaceAll("/+$", "");
+    private Path resolveImagePath(String imagePath) throws IOException {
 
-        String normalizedImagePath =
-                imagePath.replace("\\", "/");
-
-        // Remove public URL prefix if already present.
-        if (normalizedImagePath.startsWith(normalizedPublicUrl + "/")) {
-            normalizedImagePath =
-                    normalizedImagePath.substring(normalizedPublicUrl.length());
+        if (imagePath == null || imagePath.isBlank()) {
+            throw new IllegalArgumentException("Image path is required");
         }
 
-        return normalizedBaseUrl
-                + normalizedPublicUrl
-                + "/"
-                + normalizedImagePath.replaceAll("^/+", "");
+        Path root = Path.of(websiteDirectory)
+                .toAbsolutePath()
+                .normalize()
+                .toRealPath();
+
+        String normalizedPath = imagePath.replace("\\", "/");
+
+        // Extract the relative path after the last upload directory.
+        String marker = "/uploads/merchant-websites/";
+        int markerIndex = normalizedPath.lastIndexOf(marker);
+
+        if (markerIndex >= 0) {
+            normalizedPath = normalizedPath.substring(
+                    markerIndex + marker.length());
+        }
+
+        Path image = Path.of(normalizedPath);
+
+        Path resolved;
+
+        if (image.isAbsolute()) {
+            resolved = image.toAbsolutePath().normalize();
+        } else {
+            resolved = root.resolve(image).normalize();
+        }
+
+        // Prevent access outside the configured upload directory.
+        if (!resolved.startsWith(root)) {
+            throw new IllegalArgumentException(
+                    "Invalid image path: " + imagePath);
+        }
+
+        Path realImage = resolved.toRealPath();
+
+        if (!realImage.startsWith(root)
+                || !Files.isRegularFile(realImage)
+                || !Files.isReadable(realImage)) {
+
+            throw new IOException(
+                    "Image file not found: " + realImage);
+        }
+
+        return realImage;
     }
 }

@@ -20,6 +20,8 @@ public record UserProfileResponse(
         String firstName,
         String lastName,
         String profileImageUrl,
+        String profilePhotoBase64,
+        String profilePhotoContentType,
         String type,
         String status,
         List<String> roles,
