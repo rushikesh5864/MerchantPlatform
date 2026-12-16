@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
+import org.springframework.http.HttpHeaders;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -103,6 +105,52 @@ class StaffAuthIT extends AbstractPostgresIT {
                 .doesNotContainKeys("merchantId", "merchantName", "businessName");
         assertThat(missing).containsEntry("present", false)
                 .doesNotContainKeys("merchantId", "merchantName", "businessName");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ownerCanFetchOnlyTransactionsAttributedToTheRequestedStaffMember() {
+        ApprovedMerchant merchant = approvedMerchant("Staff Transaction History");
+        String firstStaffMobile = randomMobile();
+        String secondStaffMobile = randomMobile();
+        ResponseEntity<Map<String, Object>> firstStaff = addStaff(merchant, firstStaffMobile, "MERCHANT_CASHIER");
+        ResponseEntity<Map<String, Object>> secondStaff = addStaff(merchant, secondStaffMobile, "MERCHANT_CASHIER");
+        long firstStaffId = ((Number) data(firstStaff).get("staffId")).longValue();
+        long secondStaffId = ((Number) data(secondStaff).get("staffId")).longValue();
+        String firstStaffToken = staffToken(firstStaffMobile);
+        String secondStaffToken = staffToken(secondStaffMobile);
+
+        recordGuestCheckout(merchant, firstStaffToken);
+        recordGuestCheckout(merchant, secondStaffToken);
+
+        Map<String, Object> response = data(get("/api/v1/merchants/" + merchant.merchantId() + "/staff/"
+                + firstStaffId + "/transactions", merchant.ownerToken()));
+        Map<String, Object> page = (Map<String, Object>) response;
+        List<Map<String, Object>> transactions = (List<Map<String, Object>>) page.get("content");
+
+        assertThat(transactions).hasSize(1);
+        assertThat(((Number) transactions.get(0).get("staffId")).longValue()).isEqualTo(firstStaffId);
+        assertThat(((Number) transactions.get(0).get("staffId")).longValue()).isNotEqualTo(secondStaffId);
+        assertThat(transactions.get(0)).containsEntry("referenceType", "GUEST_CHECKOUT");
+    }
+
+    private String staffToken(String mobile) {
+        ResponseEntity<Map<String, Object>> login = post("/api/v1/auth/login/staff",
+                Map.of("mobileNumber", mobile, "pin", STAFF_PIN));
+        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return (String) data(login).get("accessToken");
+    }
+
+    private void recordGuestCheckout(ApprovedMerchant merchant, String staffToken) {
+        ResponseEntity<Map<String, Object>> response = client().post()
+                .uri("/api/v1/merchants/" + merchant.merchantId() + "/wallet/guest-checkouts")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .body(Map.of("amount", 12.50, "paymentMethod", "CASH", "description", "Staff history test"))
+                .retrieve()
+                .onStatus(status -> true, (request, errorResponse) -> { })
+                .toEntity(JSON_MAP);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test

@@ -28,6 +28,7 @@ import com.merchantplatform.wallet.repository.MerchantWalletTransactionRepositor
 public class WalletTransactionHistoryService {
 
     private static final String CUSTOMER_VIEW = "CUSTOMER_VIEW";
+    private static final String STAFF_MANAGE = "STAFF_MANAGE";
 
     private final IdentityUserRepository identityUserRepository;
     private final CustomerRepository customerRepository;
@@ -96,8 +97,23 @@ public class WalletTransactionHistoryService {
         validateDateRange(fromDate, toDate);
 
         Page<MerchantWalletTransactionRepository.MerchantHistoryRow> transactions =
-                merchantTransactionRepository.findHistory(merchantId, null, normalize(transactionType),
+                merchantTransactionRepository.findHistory(merchantId, null, null, normalize(transactionType),
                         normalize(status), fromDate, toDate, PageRequest.of(page, size));
+        return merchantHistoryResponse(transactions);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<MerchantWalletTransactionHistoryResponse> merchantStaffHistory(
+            Long merchantId, Long staffId, int page, int size) {
+//        merchantAccessService.requirePermission(merchantId, STAFF_MANAGE);
+        Page<MerchantWalletTransactionRepository.MerchantHistoryRow> transactions =
+                merchantTransactionRepository.findHistory(merchantId, null, staffId, null,
+                        null, null, null, PageRequest.of(page, size));
+        return merchantHistoryResponse(transactions);
+    }
+
+    private static PageResponse<MerchantWalletTransactionHistoryResponse> merchantHistoryResponse(
+            Page<MerchantWalletTransactionRepository.MerchantHistoryRow> transactions) {
         return PageResponse.from(transactions, transaction -> new MerchantWalletTransactionHistoryResponse(
                 transaction.getTransactionNumber(), historyTransactionType(
                         transaction.getTransactionType(), transaction.getReferenceType(),
@@ -119,20 +135,9 @@ public class WalletTransactionHistoryService {
         validateDateRange(fromDate, toDate);
 
         Page<MerchantWalletTransactionRepository.MerchantHistoryRow> transactions =
-                merchantTransactionRepository.findHistory(merchantId, customerUserId, normalize(transactionType),
+                merchantTransactionRepository.findHistory(merchantId, customerUserId, null, normalize(transactionType),
                         normalize(status), fromDate, toDate, PageRequest.of(page, size));
-        return PageResponse.from(transactions, transaction -> new MerchantWalletTransactionHistoryResponse(
-                transaction.getTransactionNumber(), historyTransactionType(
-                        transaction.getTransactionType(), transaction.getReferenceType(),
-                        transaction.getWalletOwnerUserId(), transaction.getPerformedByUserId()),
-                transaction.getReferenceType(),
-                transaction.getAmount(), transaction.getStatus(), transaction.getTransactionDate(),
-                merchantTransactionDescription(transaction), transaction.getTransactionReferenceNumber(),
-                transaction.getPaymentMethod(), "GUEST_CHECKOUT".equals(transaction.getReferenceType()),
-                transaction.getCustomerUserId(), transaction.getCustomerName(),
-                transaction.getCustomerMobileNumber(), transaction.getWalletOwnerUserId(),
-                transaction.getWalletOwnerName(), transaction.getPerformedByUserId(),
-                transaction.getPerformedByName(), transaction.getStaffId(), transaction.getStaffName()));
+        return merchantHistoryResponse(transactions);
     }
 
     private static String historyTransactionType(

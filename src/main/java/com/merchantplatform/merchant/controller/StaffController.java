@@ -1,14 +1,16 @@
 package com.merchantplatform.merchant.controller;
 
-import com.merchantplatform.customer.dto.CustomerSearchResponse;
-import com.merchantplatform.merchant.dto.StaffSearchResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,13 +22,17 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.merchantplatform.common.constants.ApiPaths;
 import com.merchantplatform.common.response.ApiResponse;
+import com.merchantplatform.common.response.PageResponse;
+import com.merchantplatform.merchant.dto.MerchantWalletTransactionHistoryResponse;
 import com.merchantplatform.merchant.dto.StaffCreateRequest;
 import com.merchantplatform.merchant.dto.StaffDetailsResponse;
 import com.merchantplatform.merchant.dto.StaffListResponse;
+import com.merchantplatform.merchant.dto.StaffSearchResponse;
 import com.merchantplatform.merchant.dto.StaffResponse;
 import com.merchantplatform.merchant.dto.StaffUpdateRequest;
 import com.merchantplatform.merchant.enums.StaffStatus;
 import com.merchantplatform.merchant.service.StaffService;
+import com.merchantplatform.wallet.service.WalletTransactionHistoryService;
 
 import java.util.List;
 
@@ -35,13 +41,16 @@ import java.util.List;
  */
 @Tag(name = "Merchant staff")
 @RestController
+@Validated
 @RequestMapping(ApiPaths.API_V1 + "/merchants/{merchantId}/staff")
 public class StaffController {
 
     private final StaffService staffService;
+    private final WalletTransactionHistoryService historyService;
 
-    public StaffController(StaffService staffService) {
+    public StaffController(StaffService staffService, WalletTransactionHistoryService historyService) {
         this.staffService = staffService;
+        this.historyService = historyService;
     }
 
     @Operation(summary = "Add a staff member (MERCHANT_MANAGER or MERCHANT_CASHIER); merchant must be approved")
@@ -66,6 +75,17 @@ public class StaffController {
     public ResponseEntity<ApiResponse<StaffDetailsResponse>> get(@PathVariable Long merchantId,
                                                                  @PathVariable Long staffId) {
         return ResponseEntity.ok(ApiResponse.success(staffService.getStaff(merchantId, staffId)));
+    }
+
+    @Operation(summary = "Get a staff member's paginated transaction history")
+    @GetMapping("/{staffId}/transactions")
+    public ResponseEntity<ApiResponse<PageResponse<MerchantWalletTransactionHistoryResponse>>> transactionHistory(
+            @PathVariable @Positive Long merchantId,
+            @PathVariable @Positive Long staffId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return ResponseEntity.ok(ApiResponse.success(
+                historyService.merchantStaffHistory(merchantId, staffId, page, size)));
     }
 
     @Operation(summary = "Change a staff member's role, or remove their access (status INACTIVE)")
