@@ -6,7 +6,7 @@ import com.merchantplatform.merchant.repository.MerchantWebsiteSectionRepository
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -31,6 +31,12 @@ public class MerchantWebsiteSectionService {
 
     private final MerchantWebsiteSectionRepository repository;
     private final WebsiteImageStorageService imageStorageService;
+
+    @Value("${app.base-url}")
+    private String baseUrl;
+
+    @Value("${app.upload.website-public-url}")
+    private String websitePublicUrl;
 
     /**
      * Create website section with multiple images.
@@ -503,8 +509,50 @@ public class MerchantWebsiteSectionService {
     /**
      * Convert entity to response DTO.
      */
+//    private MerchantWebsiteSectionResponse toResponse(
+//            MerchantWebsiteSection section) {
+//
+//        return MerchantWebsiteSectionResponse.builder()
+//                .id(section.getId())
+//                .merchantId(section.getMerchantId())
+//                .sectionHeader(section.getSectionHeader())
+//                .sectionType(section.getSectionType())
+//                .sectionDescription(section.getSectionDescription())
+//                .alignment(section.getAlignment())
+//                .displayOrder(section.getDisplayOrder())
+//                .status(section.getStatus())
+//                .images(section.getImages())
+//                .createdBy(section.getCreatedBy())
+//                .createdAt(section.getCreatedAt())
+//                .updatedBy(section.getUpdatedBy())
+//                .updatedAt(section.getUpdatedAt())
+//                .build();
+//    }
+
+    /**
+     * Convert entity to response DTO.
+     *
+     * IMPORTANT:
+     * Database image paths remain unchanged.
+     * Only response DTO receives absolute image URLs.
+     */
     private MerchantWebsiteSectionResponse toResponse(
             MerchantWebsiteSection section) {
+
+        // CHANGED: Convert each image into a response image
+        // containing its absolute URL.
+        List<WebsiteImage> imageResponses =
+                section.getImages() == null
+                        ? Collections.emptyList()
+                        : section.getImages().stream()
+                        .map(image -> WebsiteImage.builder()
+                                .imageName(image.getImageName())
+                                .imageUrl(buildImageUrl(
+                                        image.getImageUrl()))
+                                .contentType(image.getContentType())
+                                .displayOrder(image.getDisplayOrder())
+                                .build())
+                        .toList();
 
         return MerchantWebsiteSectionResponse.builder()
                 .id(section.getId())
@@ -515,11 +563,48 @@ public class MerchantWebsiteSectionService {
                 .alignment(section.getAlignment())
                 .displayOrder(section.getDisplayOrder())
                 .status(section.getStatus())
-                .images(section.getImages())
+                .images(imageResponses)
                 .createdBy(section.getCreatedBy())
                 .createdAt(section.getCreatedAt())
                 .updatedBy(section.getUpdatedBy())
                 .updatedAt(section.getUpdatedAt())
                 .build();
+    }
+
+    /**
+     * NEW METHOD:
+     * Build complete image URL using application.yml configuration.
+     */
+    private String buildImageUrl(String imagePath) {
+
+        if (imagePath == null || imagePath.isBlank()) {
+            return imagePath;
+        }
+
+        // Do not modify an already absolute URL.
+        if (imagePath.startsWith("http://")
+                || imagePath.startsWith("https://")) {
+            return imagePath;
+        }
+
+        String normalizedBaseUrl =
+                baseUrl.replaceAll("/+$", "");
+
+        String normalizedPublicUrl =
+                websitePublicUrl.replaceAll("/+$", "");
+
+        String normalizedImagePath =
+                imagePath.replace("\\", "/");
+
+        // Remove public URL prefix if already present.
+        if (normalizedImagePath.startsWith(normalizedPublicUrl + "/")) {
+            normalizedImagePath =
+                    normalizedImagePath.substring(normalizedPublicUrl.length());
+        }
+
+        return normalizedBaseUrl
+                + normalizedPublicUrl
+                + "/"
+                + normalizedImagePath.replaceAll("^/+", "");
     }
 }

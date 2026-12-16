@@ -1,16 +1,19 @@
 package com.merchantplatform.merchant.controller;
 
+import com.merchantplatform.common.response.PageResponse;
+import com.merchantplatform.customer.dto.CustomerSearchResponse;
+import com.merchantplatform.merchant.dto.*;
+import com.merchantplatform.wallet.service.WalletTransactionHistoryService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Positive;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,17 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.merchantplatform.common.constants.ApiPaths;
 import com.merchantplatform.common.response.ApiResponse;
-import com.merchantplatform.common.response.PageResponse;
-import com.merchantplatform.merchant.dto.MerchantWalletTransactionHistoryResponse;
-import com.merchantplatform.merchant.dto.StaffCreateRequest;
-import com.merchantplatform.merchant.dto.StaffDetailsResponse;
-import com.merchantplatform.merchant.dto.StaffListResponse;
-import com.merchantplatform.merchant.dto.StaffSearchResponse;
-import com.merchantplatform.merchant.dto.StaffResponse;
-import com.merchantplatform.merchant.dto.StaffUpdateRequest;
 import com.merchantplatform.merchant.enums.StaffStatus;
 import com.merchantplatform.merchant.service.StaffService;
-import com.merchantplatform.wallet.service.WalletTransactionHistoryService;
 
 import java.util.List;
 
@@ -41,7 +35,6 @@ import java.util.List;
  */
 @Tag(name = "Merchant staff")
 @RestController
-@Validated
 @RequestMapping(ApiPaths.API_V1 + "/merchants/{merchantId}/staff")
 public class StaffController {
 
@@ -88,7 +81,7 @@ public class StaffController {
                 historyService.merchantStaffHistory(merchantId, staffId, page, size)));
     }
 
-    @Operation(summary = "Change a staff member's role, or remove their access (status INACTIVE)")
+    @Operation(summary = "Change a staff's status INACTIVE/ACTIVE)")
     @PatchMapping("/{staffId}")
     public ResponseEntity<ApiResponse<StaffResponse>> update(@PathVariable Long merchantId, @PathVariable Long staffId,
                                                              @Valid @RequestBody StaffUpdateRequest request) {
