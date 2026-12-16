@@ -19,7 +19,8 @@ public class MerchantWebsiteSectionResponse {
     private String alignment;
     private Integer displayOrder;
     private String status;
-    private List<WebsiteImage> images;
+    //private List<WebsiteImage> images;
+    private List<WebsiteImageResponse> images;
     private String createdBy;
     private Instant createdAt;
     private String updatedBy;
