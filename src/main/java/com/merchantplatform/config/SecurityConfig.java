@@ -61,6 +61,7 @@ public class SecurityConfig {
 
     private static final String[] PUBLIC_GET_ENDPOINTS = {
             ApiPaths.API_V1 + "/merchant-categories",
+            ApiPaths.API_V1 + "/qr-codes/merchant-website",
             "/actuator/health",
             "/actuator/health/**",
             "/v3/api-docs",

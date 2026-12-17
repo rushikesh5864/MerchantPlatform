@@ -61,6 +61,7 @@ public class MerchantQueryService {
                 merchant.getEmail(),
                 merchant.getStatus().name(),
                 address,
-                merchant.getCreatedAt());
+                merchant.getCreatedAt(),
+                merchant.getReviewRatingLink());
     }
 }
