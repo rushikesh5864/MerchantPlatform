@@ -16,5 +16,6 @@ public record MerchantResponse(
         String email,
         String status,
         AddressResponse primaryAddress,
-        Instant createdAt) {
+        Instant createdAt,
+        String reviewRatingLink) {
 }

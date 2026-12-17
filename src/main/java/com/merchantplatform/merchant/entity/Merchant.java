@@ -74,8 +74,11 @@ public class Merchant {
     @Column(name = "qr_code_path", length = 500)
     private String qrCodePath;
 
+    @Column(name = "review_rating_link", length = 20000)
+    private String reviewRatingLink;
+
     public static Merchant register(Long ownerUserId, Long categoryId, String businessName, String businessDescription,
-                                    String mobileNumber, String email, String merchantCode) {
+                                    String mobileNumber, String email, String merchantCode, String reviewRatingLink) {
         Merchant merchant = new Merchant();
         merchant.ownerUserId = ownerUserId;
         merchant.categoryId = categoryId;
@@ -85,6 +88,7 @@ public class Merchant {
         merchant.email = email;
         merchant.merchantCode = merchantCode;
         merchant.status = MerchantStatus.PENDING;
+        merchant.reviewRatingLink = reviewRatingLink;
         return merchant;
     }
 

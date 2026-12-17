@@ -143,7 +143,8 @@ public class MerchantRegistrationService {
                                     BusinessDetailsRequest business) {
         Merchant merchant = merchantRepository.saveAndFlush(Merchant.register(ownerUserId, category.getId(),
                 business.businessName().strip(), AuthService.blankToNull(business.businessDescription()),
-                businessMobile, AuthService.normalizeEmail(business.businessEmail()), uniqueMerchantCode()));
+                businessMobile, AuthService.normalizeEmail(business.businessEmail()), uniqueMerchantCode(),
+                business.reviewRatingLink()));
         AddressRequest address = business.address();
         if (address != null) {
             addressRepository.save(MerchantAddress.primary(merchant.getId(), address.addressLine1().strip(),

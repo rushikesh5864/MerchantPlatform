@@ -27,5 +27,6 @@ public record BusinessDetailsRequest(
         @Email @Size(max = 255)
         String businessEmail,
         @Valid
-        AddressRequest address) {
+        AddressRequest address,
+        String reviewRatingLink) {
 }

@@ -53,7 +53,7 @@ public class QrCodeController {
     @GetMapping("/merchant-website")
     public ResponseEntity<ApiResponse<MerchantWebsiteResponse>> getMerchantWebsiteFromQrCode(
             @RequestParam String merchantCode) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(
+        return ResponseEntity.status(HttpStatus.OK).body(
                 ApiResponse.success("Explore merchant website successfully",
                         qrCodeService.getMerchantWebsiteFromQrCode(merchantCode)));
     }
