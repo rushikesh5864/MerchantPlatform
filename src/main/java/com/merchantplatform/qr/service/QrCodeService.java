@@ -253,7 +253,8 @@ public class QrCodeService {
                 merchantEntity.getEmail(),
                 merchantEntity.getStatus(),
                 merchantEntity.getMerchantCode(),
-                merchantEntity.getQrCodePath()
+                merchantEntity.getQrCodePath(),
+                merchantEntity.getReviewRatingLink()
         );
 
         AddressResponse addressResponse = merchantAddressRepository.findByMerchantIdAndPrimaryTrue(merchant.getMerchantId())

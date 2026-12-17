@@ -1,5 +1,6 @@
 package com.merchantplatform.merchant.dto;
 
+import com.merchantplatform.merchant.entity.Merchant;
 import com.merchantplatform.merchant.enums.MerchantStatus;
 import lombok.*;
 
@@ -21,6 +22,14 @@ public class MerchantDto {
     private MerchantStatus status;
     private String merchantCode;
     private String qrCodePath;
+
+    private String reviewRatingLink;
+
+    public MerchantDto(Long id, Long categoryId, Long ownerUserId, String mobileNumber, String businessName,
+                       String businessDescription, String email, MerchantStatus status, String merchantCode,
+                       String qrCodePath) {
+
+    }
 
     //AddressResponse addressResponse;
 }
